@@ -67,7 +67,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev webkit2gtk-driver xvfb xclip dbus dbus-bin
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev webkit2gtk-driver xvfb xclip xdotool dbus dbus-bin
       - run: npm ci
       - run: npm run build
       - run: npm test

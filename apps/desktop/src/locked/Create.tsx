@@ -58,7 +58,7 @@ export function Create({ first, notice, refresh, back, onRestored }: Props) {
           : <Message kind="info">If one of the two disks breaks, the other still has your vault.</Message>)}
         {!backups && places.vault.synced && (
           <Message>
-            This folder looks synced by {places.vault.synced}. If you open the vault on two computers at once, one can overwrite the other.
+            {`This folder looks synced by ${places.vault.synced}. If you open the vault on two computers at once, one can overwrite the other.`}
           </Message>
         )}
         {errorMessage}
