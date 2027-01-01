@@ -1,0 +1,36 @@
+[package]
+name = "yaksha-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+tempfile = "3"
+yaksha-crypto = { path = "../crates/yaksha-crypto", features = ["test-vectors"] }
+yaksha-vault = { path = "../crates/yaksha-vault", features = ["test-hooks"] }
+
+[[bin]]
+name = "open_vault"
+path = "fuzz_targets/open_vault.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "unpad"
+path = "fuzz_targets/unpad.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "recovery_key"
+path = "fuzz_targets/recovery_key.rs"
+test = false
+doc = false
+
+[workspace]

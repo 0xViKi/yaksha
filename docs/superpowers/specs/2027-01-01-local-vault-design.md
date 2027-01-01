@@ -119,6 +119,8 @@ A vault is one SQLite file ending in `.yaksha`. SQLite’s `application_id` is `
 - `kind`: 1 is an item, 2 is the organiser.
 - `state`: 0 is live, 1 is in Trash, 2 is permanently deleted.
 - The primary key of `records` is `item_id` plus `revision`. Revisions start at 1, increase by 1 and are never reused. The highest revision is the current one.
+- Empty fields are zero-length blobs, not NULL. In the manifest each one still has its length, which is 0.
+- The table definitions must match `TABLES` in `crates/yaksha-vault/src/store.rs` exactly, so a file cannot bring its own triggers, views or indexes.
 - SQLite integers are signed, so any `revision` or `generation` above 2^63 - 1 is invalid.
 
 ### Records
@@ -135,6 +137,19 @@ A permanently deleted record keeps only `item_id`, `revision`, `kind` and `state
 ### Plaintext encoding
 
 Summary and secret are UTF-8 JSON objects with a `schema` number. Before encryption, each becomes: length of JSON as u32, the JSON bytes, then zero bytes up to the next multiple of 256. The JSON may not exceed 1 MiB, and larger stored fields are refused before decryption. When reading, reject a bad length, non-zero padding or invalid JSON. Unknown JSON fields are kept when an item is saved.
+
+### JSON fields
+
+Every listed field is always present. A repeated name is an error. Times are UTC Unix seconds. IDs are 32 lowercase hexadecimal digits.
+
+| Object | Fields |
+| --- | --- |
+| Item summary | `schema` (1), `title`, `username`, `urls` (list), `type` (`login`, `note`, `api_key` or `custom`), `created`, `modified`, `trashed` (time, or null when not in Trash) |
+| Item secret | `schema` (1), `fields` (list of `name`, `value`, `concealed`), `notes` |
+| Organiser summary | `schema` (1), `folders` (list of `id`, `name`, `parent` or null), `placement` (item ID to folder ID), `tags` (item ID to list), `favourites` (list of item IDs), `history_limit` (10, 25, 50, 100, or null for unlimited) |
+| Organiser secret | None, not even `schema`: the JSON is `{}` |
+
+The organiser is one object, so the 1 MiB limit applies to all folders, tags and favourites together. Filing an item in a folder takes about 70 bytes, which allows roughly 10,000 filed items with few tags. A larger vault needs a new organiser layout in a later format version.
 
 ### Associated data
 
@@ -175,7 +190,7 @@ Every change is one database transaction that also updates the manifest. Either 
 
 ### Open
 
-1. Take the exclusive lock and change no vault data until step 3 passes. Check the file’s ID, version, table structure, field lengths and password settings.
+1. Take the exclusive lock and change no vault data until step 3 passes. Check the file’s ID, version, table structure, field lengths and password settings. Limit the work SQLite may do by the size of the file, because a hostile file can list the same pages almost endlessly.
 2. Derive the password secret and compare the check value. On a mismatch, say: “Wrong master password, or the vault’s password slot is damaged.”
 3. Unwrap the vault key and verify the manifest before decrypting any record.
 4. Decrypt summaries into memory for search.
@@ -185,7 +200,8 @@ Every change is one database transaction that also updates the manifest. Either 
 
 - Saving adds a revision with a new record key and new nonces. Older revisions stay as history.
 - Keep 50 revisions per item by default, configurable as 10, 25, 50, 100 or unlimited.
-- Deleting moves an item to Trash. After 30 days by default, the app suggests removing it but never does so by itself, so a wrong computer clock cannot destroy anything. Permanent deletion needs confirmation and the master password.
+- Deleting moves an item to Trash. After 30 days by default, the app suggests removing it but never does so by itself, so a wrong computer clock cannot destroy anything. Permanent deletion needs confirmation and the master password. Only an item in Trash can be permanently deleted. Older organiser revisions are removed with it, because they may hold its folder and tags.
+- Lowering the history limit removes older revisions of every item at once, so the app must ask first.
 - Permanent deletion cannot reach older copies of the file, and storage hardware may keep old data. The app says so.
 
 ### Change the password or recovery key
@@ -198,7 +214,7 @@ A routine password change replaces only the password slot. That is not enough af
 | “My password or recovery key may be exposed” | New vault key, both slots rebuilt, all record keys rewrapped, new recovery key |
 | Open with the recovery key | New master password required, then the full exposed-key process |
 
-The app asks “Could someone else know your current password?” on every password change. “Yes” or “Not sure” runs the full process. The new recovery key must be confirmed before anything is committed. Items already visible to an attacker stay exposed, so those passwords must be changed on their websites.
+The app asks “Could someone else know your current password?” on every password change. “Yes” or “Not sure” runs the full process. The new recovery key must be confirmed before anything is committed. The full process refuses the vault’s current password as the new one. Items already visible to an attacker stay exposed, so those passwords must be changed on their websites.
 
 ### Lock
 
@@ -206,20 +222,20 @@ Locking clears the vault key, derived keys, summaries and open secrets, and clos
 
 ### Copy and restore
 
-An encrypted copy is made with SQLite’s backup function, then reopened and verified. Restore always creates a separate file, verifies it and shows its date and item count. It never replaces a healthy vault automatically. A copy uses the same password and recovery key as the vault at that moment.
+An encrypted copy is made with SQLite’s backup function, then reopened and verified. Restore always creates a separate file, verifies it and shows its date and item count. It never replaces a healthy vault automatically. It accepts the password or the recovery key. Creating, copying and restoring refuse a name that has a leftover SQLite journal beside it, because SQLite would play that journal into the new vault. A copy uses the same password and recovery key as the vault at that moment.
 
 ### Failures
 
 | Situation | Behaviour |
 | --- | --- |
 | Manifest or record check fails | Say the vault is damaged or modified; never repair or write automatically |
-| User chooses salvage | Read-only view of records that still verify individually, with a count of those that do not; warn that some may be missing or out of date |
+| User chooses salvage | Read-only view of records that still verify individually, with a count of those that do not; warn that some may be missing or out of date. Salvage also accepts the recovery key, in case the password slot is the damaged part |
 | Disk full or crash while saving | Previous saved state remains; report that the change was not saved |
 | Newer format version | Refuse to open; ask for an app update |
 | Second app instance | Refuse write access while the first holds the lock |
 | Format upgrade | Make and verify a copy first, then upgrade a new file |
 
-SQLite runs with the rollback journal, `synchronous=EXTRA`, `secure_delete=ON`, `temp_store=MEMORY` and an exclusive lock.
+SQLite runs with the rollback journal, `synchronous=EXTRA`, `secure_delete=ON`, `temp_store=MEMORY` and an exclusive lock. `fullfsync=ON` makes macOS really write to the disk.
 
 ## Verification checklist for V
 
