@@ -4,4 +4,5 @@
 //! This crate is unaudited: use test data only.
 #![forbid(unsafe_code)]
 
+pub mod format;
 pub mod policy;
