@@ -1,7 +1,7 @@
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use crate::{CryptoError, Key32};
+use crate::{CryptoError, Key32, same};
 
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const SYMBOLS: usize = 56;
@@ -63,6 +63,11 @@ impl RecoveryKey {
             return Err(CryptoError::RecoveryChecksum);
         }
         Ok(Self(key))
+    }
+
+    /// Whether `typed` is this key.
+    pub fn matches(&self, typed: &str) -> bool {
+        Self::parse(typed).is_ok_and(|typed| same(typed.0.bytes(), self.0.bytes()))
     }
 
     pub fn as_key(&self) -> &Key32 {

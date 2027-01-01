@@ -5,5 +5,12 @@
 #![forbid(unsafe_code)]
 
 pub mod format;
+mod model;
 pub mod policy;
+mod seen;
 pub mod store;
+mod vault;
+
+pub use model::{Field, Folder, FolderId, HistoryLimit, ItemId, Organiser, Secret, Summary};
+pub use seen::SeenGenerations;
+pub use vault::{NewVault, Opened, Vault, VaultError};
