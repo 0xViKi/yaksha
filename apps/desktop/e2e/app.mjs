@@ -43,6 +43,9 @@ export async function start(test, { size = [1440, 900] } = {}) {
     XDG_DATA_HOME: join(home, "data"),
     XDG_CONFIG_HOME: join(home, "config"),
     XDG_CACHE_HOME: join(home, "cache"),
+    // Numbers and dates look the same on every computer.
+    LANG: "en_US.UTF-8",
+    LC_ALL: "en_US.UTF-8",
     GDK_BACKEND: "x11",
     TAURI_AUTOMATION: "true",
     TAURI_WEBVIEW_AUTOMATION: "true",
