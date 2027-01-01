@@ -11,9 +11,10 @@ use yaksha_vault::{HistoryLimit, NewVault, Recovery, Replacement, Vault, VaultEr
 use zeroize::Zeroizing;
 
 use crate::backup::{BackupStatus, Trouble, remove_leftovers};
+use crate::health::HealthCache;
 use crate::keys::{self, KeyCheck, KeyPurpose, PendingKey};
 use crate::seen::SeenFiles;
-use crate::settings::{Preferences, Settings, VaultEntry, hex, write_json};
+use crate::settings::{Preferences, Settings, VaultEntry, WindowSize, hex, write_json};
 use crate::throttle::Throttle;
 use crate::{AppError, Code, page_types};
 
@@ -86,6 +87,7 @@ page_types! {
 
 pub(crate) struct Open {
     pub(crate) vault: Vault,
+    pub(crate) health: HealthCache,
     older_file: bool,
     replacement: Option<Replacement>,
 }
@@ -353,6 +355,16 @@ impl App {
         self.save_settings()
     }
 
+    pub fn window_size(&self) -> WindowSize {
+        self.settings.window
+    }
+
+    /// A size that can't be right is ignored. So is a failure, because nobody waits for this.
+    pub fn remember_window(&mut self, size: WindowSize) {
+        self.settings.set_window(size);
+        let _ = self.save_settings();
+    }
+
     /// Changes the master password. If someone else may know the old one, every key is replaced
     /// too, and `confirm_key` must follow. Returns whether it must.
     pub fn change_password(
@@ -406,6 +418,11 @@ impl App {
 
     pub(crate) fn open_mut(&mut self) -> Result<&mut Open, AppError> {
         self.touch();
+        self.open_quietly()
+    }
+
+    /// For work that the app does by itself, which must not put off the automatic lock.
+    pub(crate) fn open_quietly(&mut self) -> Result<&mut Open, AppError> {
         match &mut self.state {
             State::Open(open) => Ok(open),
             _ => Err(AppError::locked()),
@@ -466,7 +483,12 @@ impl App {
 
     fn opened(&mut self, vault: Vault, older_file: bool) -> Result<(), AppError> {
         let id = hex(vault.id());
-        self.enter(State::Open(Box::new(Open { vault, older_file, replacement: None })));
+        self.enter(State::Open(Box::new(Open {
+            vault,
+            health: HealthCache::default(),
+            older_file,
+            replacement: None,
+        })));
         self.record_seen();
         if let Some(entry) = self.settings.current_mut() {
             entry.id = Some(id);

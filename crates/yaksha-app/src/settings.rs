@@ -19,11 +19,81 @@ page_types! {
         Light,
     }
 
+    /// Names follow the colours of NoAd.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum Accent {
+        #[default]
+        Violet,
+        Cyan,
+        Lime,
+        Plasma,
+        Magenta,
+        Solar,
+        Ember,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum Panels {
+        #[default]
+        Notch,
+        Neon,
+        Frame,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum Buttons {
+        #[default]
+        Edge,
+        Soft,
+        Capsule,
+        Slant,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum LogoStyle {
+        #[default]
+        Outline,
+        Filled,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum Layout {
+        #[default]
+        Hub,
+        Tiles,
+        Focus,
+        Table,
+    }
+
+    /// How the hub lists all items.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum HubList {
+        #[default]
+        Tiles,
+        Table,
+    }
+
     /// Choices the page may change. Times are in seconds, and `None` means never.
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     #[serde(default)]
     pub struct Preferences {
         pub theme: Theme,
+        pub accent: Accent,
+        pub panels: Panels,
+        pub buttons: Buttons,
+        pub logo: LogoStyle,
+        /// Whether the other panels step back while one is under the pointer.
+        pub dimming: bool,
+        pub layout: Layout,
+        pub hub_list: HubList,
+        /// With the system's frame, and never see-through.
+        pub normal_window: bool,
         pub solid_panels: bool,
         pub less_motion: bool,
         /// Percent.
@@ -41,6 +111,14 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             theme: Theme::System,
+            accent: Accent::Violet,
+            panels: Panels::Notch,
+            buttons: Buttons::Edge,
+            logo: LogoStyle::Outline,
+            dimming: true,
+            layout: Layout::Hub,
+            hub_list: HubList::Tiles,
+            normal_window: false,
             solid_panels: false,
             less_motion: false,
             text_size: 100,
@@ -62,6 +140,29 @@ impl Preferences {
             && (5..=300).contains(&self.hide_secrets_after)
             && (90..=150).contains(&self.text_size);
         if valid { Ok(()) } else { Err(AppError::invalid("That setting isn't allowed.")) }
+    }
+}
+
+/// The size of the window with the open vault, in logical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowSize {
+    pub width: u32,
+    pub height: u32,
+    pub maximised: bool,
+}
+
+impl WindowSize {
+    pub const SMALLEST: (u32, u32) = (480, 560);
+
+    fn is_sensible(self) -> bool {
+        let (width, height) = Self::SMALLEST;
+        (width..=10_000).contains(&self.width) && (height..=10_000).contains(&self.height)
+    }
+}
+
+impl Default for WindowSize {
+    fn default() -> Self {
+        Self { width: 1280, height: 820, maximised: false }
     }
 }
 
@@ -92,6 +193,7 @@ pub(crate) struct Settings {
     pub(crate) current: usize,
     /// `None` is the app's own folder.
     pub(crate) backup_folder: Option<PathBuf>,
+    pub(crate) window: WindowSize,
 }
 
 impl Settings {
@@ -102,6 +204,7 @@ impl Settings {
         if settings.preferences.check().is_err() {
             settings.preferences = Preferences::default();
         }
+        settings.set_window(settings.window);
         if settings.vaults.is_empty() {
             let files = fs::read_dir(vault_folder).into_iter().flatten().flatten();
             let paths = files.map(|f| f.path()).filter(|p| {
@@ -113,6 +216,15 @@ impl Settings {
         }
         settings.current = settings.current.min(settings.vaults.len().saturating_sub(1));
         settings
+    }
+
+    /// Keeps the present size if the new one can't be right.
+    pub(crate) fn set_window(&mut self, size: WindowSize) {
+        if size.is_sensible() {
+            self.window = size;
+        } else if !self.window.is_sensible() {
+            self.window = WindowSize::default();
+        }
     }
 
     pub(crate) fn current(&self) -> Option<&VaultEntry> {

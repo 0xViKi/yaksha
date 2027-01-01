@@ -245,3 +245,39 @@ fn other_users_cannot_look() {
         assert_eq!(mode & 0o777, 0o700);
     }
 }
+
+#[test]
+fn settings_from_before_the_new_look_still_load() {
+    let home = Home::new();
+    drop(home.with_vault());
+    let file = home.path("config/settings.json");
+    let mut old: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let preferences = old["preferences"].as_object_mut().unwrap();
+    for new in
+        ["accent", "panels", "buttons", "logo", "dimming", "layout", "hub_list", "normal_window"]
+    {
+        assert!(preferences.remove(new).is_some(), "{new}");
+    }
+    preferences.insert("lock_after".into(), 60.into());
+    old.as_object_mut().unwrap().remove("window");
+    std::fs::write(&file, old.to_string()).unwrap();
+
+    let app = home.start();
+    let defaults = yaksha_app::Preferences::default();
+    assert_eq!(*app.preferences(), yaksha_app::Preferences { lock_after: Some(60), ..defaults });
+    assert_eq!(app.window_size(), yaksha_app::WindowSize::default());
+}
+
+#[test]
+fn the_window_keeps_a_sensible_size() {
+    let home = Home::new();
+    let mut app = home.start();
+    let size = |width, height| yaksha_app::WindowSize { width, height, maximised: false };
+    assert_eq!(app.window_size(), size(1280, 820));
+    app.remember_window(size(1000, 700));
+    for bad in [size(0, 0), size(100, 700), size(1000, 20_000)] {
+        app.remember_window(bad);
+    }
+    assert_eq!(home.start().window_size(), size(1000, 700));
+}
