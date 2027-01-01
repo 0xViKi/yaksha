@@ -10,4 +10,4 @@ Each piece gets its own design, build plan and tests before the next one starts.
 | 4 | Self-hosted sync | Offline edits on two devices merge without losing anything |
 | 5 | Family sharing | A shared vault can be joined and left safely |
 
-Scheduled backups and the password generator came with piece 2. Importers and breach checks join pieces 3 and 4. Phone apps, passkeys and plugins come later.
+The backup history and the password generator came with piece 2. Importers and breach checks join pieces 3 and 4. Phone apps, passkeys and plugins come later.

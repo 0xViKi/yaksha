@@ -92,13 +92,13 @@ Folders are picked in windows that Rust opens, so the page never sends a path. N
 - **Check all** proves that every snapshot is complete, unchanged and in order.
 - **Bring back** returns one item to an older version, as its newest version. An item that is gone returns as a new item.
 - **Restore the whole vault** always makes a new vault beside the current one.
-- **Places:** every place gets the complete history. A place that was unplugged is marked as behind, and catches up by itself when it returns. The app reminds the user if a place is behind for 14 days (**Claude's call**).
+- **Places:** the history is always in Yaksha's own folder, and every other place gets a complete copy of it. A place that was unplugged is marked as behind, and catches up by itself when it returns. The app reminds the user if a place is behind for 14 days (**Claude's call**).
 
 ### How it works
 
 | Part | Purpose |
 | --- | --- |
-| One history file per vault and place | Snapshots store only records that changed, already encrypted by the vault |
+| One history file per vault, copied to each place | Snapshots store only records that changed, already encrypted by the vault |
 | A chain of fingerprints | Each SHA-256 fingerprint covers the snapshot and the one before it, so damage and reordering show |
 | A seal | A key made from the vault's key signs each fingerprint, so nobody can rewrite the history and recalculate it |
 | Full copies | Separate, ordinary vault files, made weekly when something changed. Damage to the history file cannot reach them |
@@ -107,9 +107,11 @@ Folders are picked in windows that Rust opens, so the page never sends a path. N
 - **Kept:** the same schedule as today (all for 24 hours, then daily for 30 days, weekly for 12 weeks, monthly for 12 months). Snapshots made by the user stay. A removed snapshot leaves a stub of about 200 bytes, so that the chain can still be checked. Of the full copies, the newest four and the last of each month for a year stay.
 - **Test restores:** once a week, for each connected place, the app rebuilds the newest snapshot in a temporary file, opens every record and compares the password and recovery locks with the vault's own. It then removes the file. A failure shows on Home.
 - **Forget for good:** permanent deletion offers to remove the item from the history too. Every connected place is rewritten and resealed, and full copies that could hold it are replaced by a new one. Unplugged places are done when they return. Copies made outside Yaksha, and traces on the drive itself, are out of reach, and the app says so.
-- **Password changes:** old snapshots open with the password they had. If the user says the old password may be known, the history is locked again with the new key in every connected place. For a place that returns later, the app asks once for the old password, or offers to start its history again.
-- **Existing backups** stay where they are, are listed as full copies, and thin out by their present rules. The present folder becomes the first place.
+- **Password changes:** old snapshots open with the password they had. If the user says the old password may be known, the history is locked again with the new key in every connected place. A place that returns later gets the new file, so nobody has to type the old password. The same happens after recovery with the recovery key, because the old password is forgotten. Full copies can't be locked again, so a fresh one replaces them if the password may be known.
+- **Existing backups** stay where they are, are listed as full copies, and thin out by their present rules. The present folder becomes a place beside Yaksha's own folder.
 - **Two computers with one vault** each keep their own history file, so they cannot overwrite each other.
+- **A file that is not as Yaksha left it:** an older one gets the missing snapshots, with a warning. A missing or damaged one is sent again, and the damaged file stays under another name. One with snapshots that this computer doesn't have is left alone until the user decides. If Yaksha's own file is older or damaged, it is repaired from a place.
+- **Slow drives:** sending and looking at drives happen beside the app, so a drive that does not answer cannot delay locking.
 
 ### Limits
 
@@ -146,7 +148,7 @@ A history is a SQLite file ending in `.yaksha-history`, with `application_id` `0
 | `meta` (one row) | `format_version` u16, `vault_id` 16 bytes, `history_id` 16 random bytes, `edition` u32 |
 | `snapshots` | `sequence` u64, `parent` 32 bytes, `made` i64, `kind` u8, `generation` u64, `items` u32, `state_hash` 32 bytes, `manifest_tag` 32 bytes, `note_nonce`, `note_ct`, `thinned` u8, `seal` 32 bytes |
 | `objects` | `hash` 32 bytes, `row`: an encoded slot or record |
-| `spans` | `item_id`, `revision`, `hash`, `first`, `last`: the sequences in which that row was part of the vault. Slots use an all-zero `item_id` and their type as `revision` |
+| `spans` | `item_id`, `revision`, `hash`, `first`, `last`: the sequences in which that row was part of the vault. A row that is still part of it has 2^63 - 1 as `last`. Slots use an all-zero `item_id` and their type as `revision` |
 
 ```text
 state_hash  = SHA-256(the bytes that the vault's manifest covers)

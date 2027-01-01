@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
-use yaksha_app::{App, AppError, Dirs, LockReason};
+use yaksha_app::{App, AppError, Dirs, LockReason, Looked};
 use yaksha_screen::Event;
 use zeroize::Zeroizing;
 
@@ -22,6 +22,8 @@ use window::{LABEL as WINDOW, Shape};
 pub struct Yaksha {
     app: Mutex<App>,
     clipboard: Mutex<Clipboard>,
+    /// The state of the backups that the page knows.
+    backups: Mutex<String>,
 }
 
 impl Yaksha {
@@ -46,7 +48,6 @@ impl Yaksha {
 struct Clock {
     /// Seconds until the vault locks by itself.
     locks_in: Option<u32>,
-    backup_problem: Option<String>,
 }
 
 /// Closes the vault and clears the clipboard, then makes the page start again empty.
@@ -67,16 +68,24 @@ fn after_lock(handle: &AppHandle) {
 fn every_second(handle: &AppHandle) {
     let yaksha = handle.state::<Yaksha>();
     yaksha.clipboard().clear_if_due();
-    let (locked, minimise_locks, clock) = {
+    let (locked, minimise_locks, clock, job, backups) = {
         let mut app = yaksha.app();
         let locked = app.tick(Instant::now());
-        app.backup_if_due(UNIX_EPOCH.elapsed().unwrap_or_default().as_secs() as i64);
+        let job = app.backup_tick(unix_time());
         let clock = Clock {
             locks_in: app.locks_in(Instant::now()).map(|left| left.as_secs_f64().ceil() as u32),
-            backup_problem: app.status().backup.problem,
         };
-        (locked, app.preferences().lock_on_minimise, clock)
+        let backups = serde_json::to_string(&app.status().backup).unwrap_or_default();
+        (locked, app.preferences().lock_on_minimise, clock, job, backups)
     };
+    if let Some(job) = job {
+        // A drive can be slow, and the vault must still lock in time.
+        let handle = handle.clone();
+        thread::spawn(move || {
+            let sent = job.run();
+            handle.state::<Yaksha>().app().sent(sent, unix_time());
+        });
+    }
     if locked {
         return after_lock(handle);
     }
@@ -85,15 +94,39 @@ fn every_second(handle: &AppHandle) {
         lock(handle, LockReason::Minimised);
     } else {
         let _ = window.emit("clock", clock);
+        let mut known = yaksha.backups.lock().unwrap_or_else(PoisonError::into_inner);
+        if *known != backups {
+            *known = backups;
+            let _ = window.emit("backups", ());
+        }
+    }
+}
+
+pub fn unix_time() -> i64 {
+    UNIX_EPOCH.elapsed().unwrap_or_default().as_secs() as i64
+}
+
+/// Asks every two seconds which places for backups are connected. A network drive that does not
+/// answer holds up only this thread.
+fn watch_places(handle: &AppHandle) {
+    loop {
+        let looked = handle.state::<Yaksha>().app().look_job().run();
+        handle.state::<Yaksha>().app().looked(looked);
+        thread::sleep(Duration::from_secs(2));
     }
 }
 
 fn set_up(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let paths = tauri.path();
     let dirs = Dirs { data: paths.app_data_dir()?.join("data"), config: paths.app_config_dir()? };
-    let app = App::new(dirs, yaksha_crypto::calibrate)?;
+    let mut app = App::new(dirs, yaksha_crypto::calibrate)?;
+    app.looked(Looked::default());
     let preferences = app.preferences().clone();
-    tauri.manage(Yaksha { app: Mutex::new(app), clipboard: Mutex::default() });
+    tauri.manage(Yaksha {
+        app: Mutex::new(app),
+        clipboard: Mutex::default(),
+        backups: Mutex::default(),
+    });
     tauri.manage(window::build(tauri, &preferences)?);
 
     let handle = tauri.handle().clone();
@@ -104,6 +137,8 @@ fn set_up(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         };
         lock(&handle, reason);
     });
+    let handle = tauri.handle().clone();
+    thread::spawn(move || watch_places(&handle));
     let handle = tauri.handle().clone();
     thread::spawn(move || {
         loop {
@@ -134,11 +169,13 @@ fn main() {
         .setup(set_up)
         .invoke_handler(tauri::generate_handler![
             commands::accept_older_file,
-            commands::backup_now,
+            commands::add_place,
             commands::backups,
+            commands::bring_back,
             commands::browse,
             commands::cancel_key,
             commands::change_password,
+            commands::check_history,
             commands::check_key,
             commands::confirm_key,
             commands::copy_field,
@@ -148,6 +185,7 @@ fn main() {
             commands::create_folder,
             commands::delete_folder,
             commands::delete_forever,
+            commands::dismiss_warning,
             commands::edit,
             commands::fit_window,
             commands::forget_vault,
@@ -160,13 +198,15 @@ fn main() {
             commands::open_website,
             commands::pending_key,
             commands::pick_backup,
-            commands::pick_backup_folder,
             commands::pick_setup_folder,
             commands::pick_vault,
+            commands::picked_snapshots,
             commands::print_recovery_sheet,
             commands::recover,
             commands::remove_moved_file,
+            commands::remove_place,
             commands::rename_folder,
+            commands::reset_place,
             commands::reset_setup_folder,
             commands::restore_backup,
             commands::restore_version,
@@ -177,17 +217,21 @@ fn main() {
             commands::set_favourite,
             commands::set_history_limit,
             commands::setup_places,
-            commands::show_files,
+            commands::show_place,
+            commands::show_vault,
+            commands::snapshot_changes,
+            commands::snapshot_items,
+            commands::snapshots,
             commands::start_setup,
             commands::status,
             commands::strength,
+            commands::take_snapshot,
             commands::test_backup,
             commands::touch,
             commands::trash,
             commands::unlock,
             commands::untrash,
             commands::update_preferences,
-            commands::use_own_backup_folder,
         ])
         .build(tauri::generate_context!());
     match app {

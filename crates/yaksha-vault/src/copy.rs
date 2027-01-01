@@ -6,12 +6,12 @@ use std::sync::Arc;
 use yaksha_crypto::RecoveryKey;
 
 use crate::VaultError;
-use crate::claim::Claim;
+use crate::file::{Claim, PendingFile, check_header};
 use crate::format::SlotRow;
 #[cfg(feature = "test-hooks")]
 use crate::store::StoreError;
-use crate::store::{Store, USER_VERSION, check_header, duplicate_file};
-use crate::vault::{Keys, PendingFile, Vault, unlock_with_password, unlock_with_recovery};
+use crate::store::{APPLICATION_ID, Store, USER_VERSION, duplicate_file};
+use crate::vault::{Keys, Vault, unlock_with_password, unlock_with_recovery};
 
 /// What a verified copy holds, for the user to compare.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,13 +29,7 @@ impl Vault {
     pub fn copy_to(&self, path: &Path) -> Result<CopyReport, VaultError> {
         let pending = PendingFile::new(path)?;
         self.store.copy_to(&pending.path)?;
-        let copy = Self::load(Store::open(&pending.path)?, |slots, vault_id| {
-            if *slots == self.slots && vault_id == self.id() {
-                Ok(Arc::clone(&self.keys))
-            } else {
-                Err(VaultError::DamagedOrModified)
-            }
-        })?;
+        let copy = self.open_copy(&pending.path)?;
         let report = copy.report();
         if copy.generation() != self.generation() || report != self.report() {
             return Err(VaultError::DamagedOrModified);
@@ -44,21 +38,23 @@ impl Vault {
         pending.publish(path)?;
         Ok(report)
     }
-}
 
-impl Vault {
-    /// Like `copy_to`, and opens the copy with the keys of this vault. To move a vault, use the
-    /// copy from then on.
-    pub fn copy_and_open(&self, path: &Path) -> Result<Vault, VaultError> {
-        self.copy_to(path)?;
-        let same_keys = |slots: &[SlotRow; 2], vault_id: &[u8; 16]| {
+    /// Opens a file that has the same keys, password and recovery key as this vault.
+    pub(crate) fn open_copy(&self, path: &Path) -> Result<Vault, VaultError> {
+        Self::load(Store::open(path)?, |slots, vault_id| {
             if *slots == self.slots && vault_id == self.id() {
                 Ok(Arc::clone(&self.keys))
             } else {
                 Err(VaultError::DamagedOrModified)
             }
-        };
-        let opened = Store::open(path).map_err(Into::into).and_then(|s| Self::load(s, same_keys));
+        })
+    }
+
+    /// Like `copy_to`, and opens the copy with the keys of this vault. To move a vault, use the
+    /// copy from then on.
+    pub fn copy_and_open(&self, path: &Path) -> Result<Vault, VaultError> {
+        self.copy_to(path)?;
+        let opened = self.open_copy(path);
         if opened.is_err() {
             // Made above, and useless now.
             let _ = std::fs::remove_file(path);
@@ -111,7 +107,7 @@ pub enum Upgrade {
 
 /// Brings a vault to the current format. Version 1 is the first, so there is nothing to do yet.
 pub fn upgrade(path: &Path, _password: &str) -> Result<Upgrade, VaultError> {
-    check_header(&Claim::take(path)?, path, USER_VERSION)?;
+    check_header(&Claim::take(path)?, path, APPLICATION_ID, USER_VERSION, USER_VERSION)?;
     Ok(Upgrade::AlreadyCurrent)
 }
 
@@ -141,6 +137,6 @@ pub fn upgrade_for_test(
     pending.publish(&copy)?;
     old.lock();
     std::fs::rename(&new.path, path).map_err(StoreError::from)?;
-    crate::vault::sync_folder(path)?;
+    crate::file::sync_folder(path)?;
     Ok(Upgrade::Upgraded { copy })
 }

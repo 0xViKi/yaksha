@@ -173,10 +173,10 @@ function Ready({ status, done }: { status: Status; done: () => Promise<void> }) 
       <div className="ready-mark"><Mark size={110} open /></div>
       <dl className="where">
         <div className="inner"><dt>Vault</dt><dd className="path">{vault?.location}</dd></div>
-        <div className="inner"><dt>Backups</dt><dd className="path">{backup.folder}</dd></div>
+        <div className="inner"><dt>Backups</dt>{backup.places.map(({ folder }) => <dd key={folder} className="path">{folder}</dd>)}</div>
       </dl>
-      {backup.same_disk && <Message>Both are on one disk. Add a folder on another drive in Settings, under Backups.</Message>}
-      <p>Keep the recovery key away from both. You can move the vault and change the backup folder in Settings.</p>
+      {backup.same_disk && <Message>All of these are on one disk. Add a folder on another drive later, under Backups.</Message>}
+      <p>Keep the recovery key away from all of them. You can move the vault in Settings, and add more places under Backups.</p>
       <div className="actions"><Button kind="primary" autoFocus onClick={() => void done()}>Open the vault</Button></div>
     </Scene>
   );

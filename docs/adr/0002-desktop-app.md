@@ -17,7 +17,11 @@ Date: 1 January 2027. Status: accepted where V is named. The rest are Claude's c
 | The page never gets a key or a file path | A fault in the page should reach as little as possible | File pickers and copying are in Rust |
 | Lock after 5 minutes and clear the clipboard after 10 seconds | From the approved pictures | Both are settings |
 | No 10 minute delay before recovery | Without a server, anyone with the file and key could skip it | Differs from the product specification |
-| Keep automatic backups for 24 hours, then daily for 30 days, weekly for 12 weeks and monthly for 12 months | Covers a mistake that is noticed late, with little space | Backups the user makes are never removed |
+| Keep automatic backups for 24 hours, then daily for 30 days, weekly for 12 weeks and monthly for 12 months | Covers a mistake that is noticed late, with little space | Snapshots the user takes are never removed |
+| Backups are a history with git's ideas, not a git repository (**V**) | Git cannot forget, has no seal and makes thousands of files | One SQLite file with linked, sealed snapshots, and a weekly full copy in case it is damaged |
+| Yaksha's own folder always has the history, and places are copies of it | A snapshot never waits for a drive, and places can't drift apart | There is always one backup on the same disk, so the app keeps asking for another place |
+| Old snapshots open with the password they had, unless it is forgotten or may be known (**V**) | Changing a password should not rewrite everything without a reason | After a leak or a recovery the whole history is locked again, in each place as soon as it is connected |
+| Forgetting an item in all backups is a choice when deleting it, and it is off at first | Most people delete to tidy up, and a mistake should stay repairable | Without it, an item can come back from an older snapshot |
 | Vault health is counted in pieces of at most 40 ms | 10,000 passwords take seconds to judge | The app answers in between. Results are kept only until the vault locks |
 | The items used since unlocking are never saved | They would tell what somebody does with the vault | After unlocking, the list shows what changed last |
 | Plain CSS and few packages | Less code from others next to secrets | The controls are our own |

@@ -11,9 +11,10 @@ use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use yaksha_app::{
-    AppError, BackupSource, BackupView, Browse, Code, Draft, Generated, GeneratorOptions, Health,
-    ItemView, KeyCheck, LockReason, PendingKey, Preferences, Query, Report, Saved, SetupPlaces,
-    SheetRisk, Status, Strength, VersionView, What,
+    AppError, BackupSource, BackupView, Browse, Changes, CheckView, Code, Draft, Generated,
+    GeneratorOptions, Health, ItemView, KeyCheck, LockReason, PastItem, PendingKey, Preferences,
+    Query, Report, Saved, SetupPlaces, SheetRisk, SnapshotView, Status, Strength, VersionView,
+    What,
 };
 use zeroize::Zeroizing;
 
@@ -96,14 +97,21 @@ forward! {
     set_favourite(id: String, favourite: bool) -> ();
     trash(id: String) -> ();
     untrash(id: String) -> ();
-    delete_forever(id: String, password: Text) -> ();
+    delete_forever(id: String, password: Text, forget: bool) -> ();
     history(id: String) -> Vec<VersionView>;
     restore_version(id: String, revision: u32) -> ();
     create_folder(name: String, parent: Option<String>) -> String;
     rename_folder(id: String, name: String) -> ();
     delete_folder(id: String) -> ();
-    backup_now() -> Report;
+    remove_place(index: usize) -> ();
+    reset_place(index: usize) -> ();
+    dismiss_warning(index: usize) -> ();
+    snapshots() -> Vec<SnapshotView>;
+    snapshot_changes(sequence: u32) -> Changes;
+    snapshot_items(sequence: u32) -> Vec<PastItem>;
+    bring_back(sequence: u32, id: String) -> String;
     backups() -> Vec<BackupView>;
+    picked_snapshots() -> Vec<SnapshotView>;
     test_backup(source: BackupSource, secret: Text, recovery_key: bool) -> Report;
     restore_backup(source: BackupSource, secret: Text, recovery_key: bool) -> Report;
 }
@@ -200,21 +208,26 @@ pub fn copy_text(yaksha: State<'_, Yaksha>, text: Text) -> Result<Option<u32>> {
 
 // Files, which only the user picks
 
-fn pick_file(handle: &AppHandle, title: &str) -> Option<PathBuf> {
-    let dialog = handle.dialog().file().set_title(title).add_filter("Yaksha vault", &["yaksha"]);
+fn pick_file(handle: &AppHandle, title: &str, kind: &str, ends: &[&str]) -> Option<PathBuf> {
+    let dialog = handle.dialog().file().set_title(title).add_filter(kind, ends);
     dialog.blocking_pick_file()?.into_path().ok()
 }
 
 #[tauri::command(async)]
 pub fn pick_vault(handle: AppHandle, yaksha: State<'_, Yaksha>) -> Result<bool> {
-    let Some(path) = pick_file(&handle, "Open a Yaksha vault") else { return Ok(false) };
+    let Some(path) = pick_file(&handle, "Open a Yaksha vault", "Yaksha vault", &["yaksha"]) else {
+        return Ok(false);
+    };
     yaksha.app().add_vault(path)?;
     Ok(true)
 }
 
 #[tauri::command(async)]
 pub fn pick_backup(handle: AppHandle, yaksha: State<'_, Yaksha>) -> bool {
-    let Some(path) = pick_file(&handle, "Choose a backup") else { return false };
+    let ends = ["yaksha", "yaksha-history"];
+    let Some(path) = pick_file(&handle, "Choose a backup", "Yaksha backup", &ends) else {
+        return false;
+    };
     yaksha.app().pick_backup(path);
     true
 }
@@ -224,16 +237,23 @@ fn pick_folder(handle: &AppHandle, title: &str) -> Option<PathBuf> {
 }
 
 #[tauri::command(async)]
-pub fn pick_backup_folder(handle: AppHandle, yaksha: State<'_, Yaksha>) -> Result<bool> {
+pub fn add_place(handle: AppHandle, yaksha: State<'_, Yaksha>) -> Result<bool> {
     let folder = pick_folder(&handle, "Choose a folder for backups");
     let Some(folder) = folder else { return Ok(false) };
-    yaksha.app().set_backup_folder(Some(folder))?;
+    yaksha.app().add_place(folder)?;
     Ok(true)
 }
 
 #[tauri::command(async)]
-pub fn use_own_backup_folder(yaksha: State<'_, Yaksha>) -> Result<()> {
-    yaksha.app().set_backup_folder(None)
+pub fn take_snapshot(yaksha: State<'_, Yaksha>, note: Text) -> Result<()> {
+    yaksha.app().take_snapshot(&note, crate::unix_time())
+}
+
+/// Checks the app's own history and then the places, which may take a while.
+#[tauri::command(async)]
+pub fn check_history(yaksha: State<'_, Yaksha>) -> Result<CheckView> {
+    let job = yaksha.app().check_history()?;
+    Ok(job.run())
 }
 
 /// Asks where a new vault or its backups go. Returns whether the user chose something.
@@ -349,17 +369,24 @@ fn web_address(text: &str) -> Option<String> {
     (matches!(url.scheme(), "http" | "https") && url.has_host()).then(|| url.into())
 }
 
-/// Shows the vault file or the backups in the system's file manager.
+/// Shows the vault file in the system's file manager.
 #[tauri::command(async)]
-pub fn show_files(handle: AppHandle, yaksha: State<'_, Yaksha>, backups: bool) -> Result<()> {
+pub fn show_vault(handle: AppHandle, yaksha: State<'_, Yaksha>) -> Result<()> {
     let status = yaksha.app().status();
-    let result = if backups {
-        handle.opener().open_path(status.backup.folder, None::<&str>)
-    } else {
-        let vault = status.vaults.get(status.current as usize);
-        handle.opener().reveal_item_in_dir(vault.map_or("", |vault| vault.location.as_str()))
-    };
-    result.map_err(|_| AppError::new(Code::Other, "Yaksha couldn't open that folder."))
+    let vault = status.vaults.get(status.current as usize);
+    let file = vault.map_or("", |vault| vault.location.as_str());
+    handle.opener().reveal_item_in_dir(file).map_err(|_| no_file_manager())
+}
+
+/// Shows a place for backups in the system's file manager.
+#[tauri::command(async)]
+pub fn show_place(handle: AppHandle, yaksha: State<'_, Yaksha>, index: usize) -> Result<()> {
+    let folder = yaksha.app().place_folder(index)?;
+    handle.opener().open_path(folder.to_string_lossy(), None::<&str>).map_err(|_| no_file_manager())
+}
+
+fn no_file_manager() -> AppError {
+    AppError::new(Code::Other, "Yaksha couldn't open that folder.")
 }
 
 #[cfg(test)]

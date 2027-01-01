@@ -57,7 +57,7 @@ struct Fixture {
 fn fixture() -> Fixture {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("test.yaksha");
-    let mut store = Store::create(&path, &meta(1), &slots(9), &record(1, 1)).unwrap();
+    let mut store = Store::create(&path, &meta(1), &slots(9), [Ok(record(1, 1))]).unwrap();
     let put = vec![record(2, 1), deleted(3, 7)];
     store.commit(&Change { put, ..Change::to(meta(2)) }).unwrap();
     Fixture { _folder: folder, path }
@@ -122,7 +122,7 @@ fn never_overwrites() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("mine.yaksha");
     fs::write(&path, b"something else").unwrap();
-    let result = Store::create(&path, &meta(1), &slots(9), &record(1, 1));
+    let result = Store::create(&path, &meta(1), &slots(9), [Ok(record(1, 1))]);
     assert!(matches!(result, Err(StoreError::AlreadyExists)));
     assert_eq!(fs::read(&path).unwrap(), b"something else");
 
@@ -283,9 +283,10 @@ fn copy_matches() {
 fn errors_do_not_show_the_path() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("SECRETNAME").join("x.yaksha");
-    for error in
-        [open_error(&path), Store::create(&path, &meta(1), &slots(9), &record(1, 1)).err().unwrap()]
-    {
+    for error in [
+        open_error(&path),
+        Store::create(&path, &meta(1), &slots(9), [Ok(record(1, 1))]).err().unwrap(),
+    ] {
         assert!(!format!("{error} {error:?}").contains("SECRETNAME"));
     }
 }

@@ -25,16 +25,16 @@ const UNLOCK_TIME = 700;
 const lessMotion = () =>
   document.documentElement.classList.contains("still") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Set before locking, to go straight to restoring. The page starts again in between. */
+/** Set to `restore` or `restore:5` before locking, to go straight to restoring. The page starts again in between. */
 export const AFTER_LOCK = "after-lock";
 
 export function Locked(
   { status, startKey, refresh }: { status: Status; startKey: string; refresh: () => Promise<void> },
 ) {
+  const [after] = useState(() => sessionStorage.getItem(AFTER_LOCK));
   const [place, setPlace] = useState<"unlock" | "recover" | "restore" | "create">(() => {
-    const restore = sessionStorage.getItem(AFTER_LOCK) === "restore";
     sessionStorage.removeItem(AFTER_LOCK);
-    return startKey ? "recover" : restore ? "restore" : "unlock";
+    return startKey ? "recover" : after ? "restore" : "unlock";
   });
   const [recoveryKey, setRecoveryKey] = useState(startKey);
   const [password, setPassword] = useState("");
@@ -48,7 +48,7 @@ export function Locked(
   if (place === "recover") return <Recover name={vault?.name ?? ""} startKey={recoveryKey} refresh={refresh} back={back} />;
   if (place === "restore") {
     return (
-      <Restore listed refresh={refresh} back={back} onRestored={(key) => {
+      <Restore listed sequence={Number(after?.split(":")[1]) || undefined} refresh={refresh} back={back} onRestored={(key) => {
         setRecoveryKey(key ?? "");
         setPlace(key ? "recover" : "unlock");
       }} />

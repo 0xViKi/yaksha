@@ -1,37 +1,17 @@
 // The real file pickers: folders picked during setup, the recovery key as a file, and moving the vault.
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { access, mkdir, readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { promisify } from "node:util";
 
 import { By, PASSWORD, start, steps } from "./app.mjs";
-
-const run = promisify(execFile);
 
 test("the vault, its backups and the recovery file go where the user says", async (t) => {
   const app = await start(t);
   const step = steps(t);
   const folder = (name) => join(app.home, name);
   for (const name of ["Documents", "Dropbox", "drive", "stick", "new"]) await mkdir(folder(name));
-  const xdotool = async (...args) => (await run("xdotool", args, { env: app.env })).stdout.trim();
-  /** Types a path into the system's file picker, whose window has this title. */
-  const answer = async (title, path) => {
-    const id = (await xdotool("search", "--sync", "--onlyvisible", "--name", title)).split("\n")[0];
-    await xdotool("windowfocus", "--sync", id);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    if (path) {
-      // The first stroke opens the field for the path, which can miss the ones right after it.
-      await xdotool("type", "/");
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      await xdotool("key", "ctrl+a");
-      await xdotool("type", "--delay", "15", path);
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    }
-    await xdotool("key", path ? "Return" : "Escape");
-    await app.wait(async () => !(await xdotool("search", "--onlyvisible", "--name", title).catch(() => "")), 5000, `the picker is still open: ${title}`);
-  };
+  const answer = (title, path) => app.answer(title, path);
   const exists = (path) => access(path).then(() => true, () => false);
   const card = async (name) => {
     const button = await app.find(By.xpath(`//button[contains(@class, 'place')][.//strong[text()='${name}']]`));

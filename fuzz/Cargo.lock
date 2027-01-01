@@ -660,6 +660,18 @@ dependencies = [
  "serde_json",
  "tempfile",
  "yaksha-crypto",
+ "yaksha-history",
+ "yaksha-vault",
+]
+
+[[package]]
+name = "yaksha-history"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "sha2",
+ "thiserror",
+ "yaksha-crypto",
  "yaksha-vault",
 ]
 

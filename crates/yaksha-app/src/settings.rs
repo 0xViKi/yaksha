@@ -143,6 +143,30 @@ impl Preferences {
     }
 }
 
+page_types! {
+    /// What happened to the history in the app's own folder.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum HistoryNotice {
+        /// It was damaged or gone, and a place had it.
+        Repaired,
+        /// It could not be used, so a new one began. The old file is still there.
+        Restarted,
+    }
+
+    /// Something in a place was not as the app left it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum PlaceWarning {
+        /// The history there was older than the one sent before.
+        WentBack,
+        /// The history was no longer there.
+        Gone,
+        /// It was damaged, and was set aside.
+        Damaged,
+    }
+}
+
 /// The size of the window with the open vault, in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowSize {
@@ -174,7 +198,53 @@ pub(crate) struct VaultEntry {
     #[serde(default)]
     pub(crate) id: Option<String>,
     #[serde(default)]
-    pub(crate) last_backup: Option<LastBackup>,
+    pub(crate) history: HistoryState,
+}
+
+/// What the app remembers about the history of one vault. It names no items.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct HistoryState {
+    /// The file name, which is the same in every place.
+    pub(crate) file: Option<String>,
+    /// The newest snapshot.
+    pub(crate) taken: Option<LastBackup>,
+    /// The newest full copy.
+    pub(crate) full: Option<LastBackup>,
+    /// IDs of deleted items that still have to leave the history.
+    pub(crate) forget: Vec<String>,
+    /// Something happened to the file in the app's own folder.
+    pub(crate) notice: Option<HistoryNotice>,
+    pub(crate) places: Vec<PlaceState>,
+}
+
+/// What is known about one place. The app's own folder is one of them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct PlaceState {
+    pub(crate) folder: PathBuf,
+    pub(crate) added: i64,
+    /// The newest snapshot that was there.
+    #[serde(default)]
+    pub(crate) newest: Option<Newest>,
+    /// When it last had everything.
+    #[serde(default)]
+    pub(crate) complete: Option<i64>,
+    #[serde(default)]
+    pub(crate) tested: Option<i64>,
+    #[serde(default)]
+    pub(crate) test_failed: bool,
+    /// Full copies from before this time hold something that should be gone.
+    #[serde(default)]
+    pub(crate) replace_copies: Option<i64>,
+    #[serde(default)]
+    pub(crate) warning: Option<PlaceWarning>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Newest {
+    pub(crate) edition: u32,
+    pub(crate) sequence: u64,
+    pub(crate) fingerprint: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -191,8 +261,11 @@ pub(crate) struct Settings {
     pub(crate) vaults: Vec<VaultEntry>,
     /// Position in `vaults`.
     pub(crate) current: usize,
-    /// `None` is the app's own folder.
-    pub(crate) backup_folder: Option<PathBuf>,
+    /// Folders besides the app's own that get a copy of every history.
+    pub(crate) places: Vec<PathBuf>,
+    /// The only folder for backups in older settings.
+    #[serde(skip_serializing)]
+    backup_folder: Option<PathBuf>,
     pub(crate) window: WindowSize,
 }
 
@@ -204,6 +277,7 @@ impl Settings {
         if settings.preferences.check().is_err() {
             settings.preferences = Preferences::default();
         }
+        settings.places.extend(settings.backup_folder.take());
         settings.set_window(settings.window);
         if settings.vaults.is_empty() {
             let files = fs::read_dir(vault_folder).into_iter().flatten().flatten();
@@ -248,7 +322,7 @@ impl Settings {
 impl VaultEntry {
     pub(crate) fn new(path: PathBuf) -> Self {
         let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-        Self { name, path, id: None, last_backup: None }
+        Self { name, path, id: None, history: HistoryState::default() }
     }
 }
 

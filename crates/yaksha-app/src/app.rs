@@ -1,5 +1,6 @@
 //! The states of the app, and moving between them.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,10 +13,14 @@ use zeroize::Zeroizing;
 
 use crate::backup::{BackupStatus, Trouble, remove_leftovers};
 use crate::health::HealthCache;
+use crate::history::Waiting;
 use crate::keys::{self, KeyCheck, KeyPurpose, PendingKey};
-use crate::places::{Picked, check_folder};
+use crate::places::{Looked, Picked, check_folder};
 use crate::seen::SeenFiles;
-use crate::settings::{Preferences, Settings, VaultEntry, WindowSize, hex, write_json};
+use crate::send::PlaceProblem;
+use crate::settings::{
+    HistoryState, Preferences, Settings, VaultEntry, WindowSize, hex, write_json,
+};
 use crate::throttle::Throttle;
 use crate::{AppError, Code, page_types};
 
@@ -95,7 +100,7 @@ pub(crate) struct Open {
 
 enum State {
     Locked,
-    Creating { new: Box<NewVault>, entry: VaultEntry, backups: Option<Option<PathBuf>> },
+    Creating { new: Box<NewVault>, entry: Box<VaultEntry>, backups: Option<Option<PathBuf>> },
     Recovering(Box<Recovery>),
     Open(Box<Open>),
 }
@@ -106,6 +111,13 @@ pub struct App {
     pub(crate) seen: SeenFiles,
     pub(crate) trouble: Option<Trouble>,
     pub(crate) picked_backup: Option<PathBuf>,
+    /// What went wrong with a place, and when.
+    /// What the places looked like, or `None` to look at once.
+    pub(crate) looked: Option<Looked>,
+    pub(crate) place_trouble: BTreeMap<PathBuf, (PlaceProblem, i64)>,
+    pub(crate) waiting: Option<Waiting>,
+    /// A job for the places is running.
+    pub(crate) sending: bool,
     pub(crate) notice: Option<Notice>,
     pub(crate) setup: Picked,
     /// Where the recovery key goes, if the user says so again.
@@ -135,6 +147,10 @@ impl App {
             seen: SeenFiles::load(dirs.data.join("seen.json")),
             dirs,
             trouble: None,
+            looked: None,
+            place_trouble: BTreeMap::new(),
+            waiting: None,
+            sending: false,
             picked_backup: None,
             notice: None,
             setup: Picked::default(),
@@ -221,7 +237,7 @@ impl App {
         }
         let path = self.new_vault_path(&self.setup_vault_folder(), name)?;
         let new = Box::new(NewVault::prepare(password, self.kdf())?);
-        let entry = VaultEntry { name: name.into(), ..VaultEntry::new(path) };
+        let entry = Box::new(VaultEntry { name: name.into(), ..VaultEntry::new(path) });
         let backups = self.setup.backups.clone();
         self.enter(State::Creating { new, entry, backups });
         Ok(())
@@ -283,10 +299,14 @@ impl App {
             return Err(VaultError::RecoveryMismatch.into());
         }
         if let State::Open(open) = &mut self.state {
-            return match open.replacement.take() {
-                Some(new) => self.change(|vault| vault.commit_replacement(new, &typed)),
-                None => Err(no_key()),
-            };
+            let Some(mut new) = open.replacement.take() else { return Err(no_key()) };
+            let keys = open.vault.keys_around(&mut new);
+            self.relock_history(keys);
+            self.change(|vault| vault.commit_replacement(new, &typed))?;
+            // Somebody may know the old password, which opens the old copies.
+            self.replace_all_copies(now());
+            self.use_relocked_history();
+            return self.save_settings();
         }
         // The user has written the key down by now. A drive that is gone must not cost that work.
         if let State::Creating { entry, backups, .. } = &self.state {
@@ -296,19 +316,25 @@ impl App {
         match std::mem::replace(&mut self.state, State::Locked) {
             State::Creating { new, entry, backups } => {
                 let vault = new.confirm(&typed, &entry.path)?;
-                self.settings.select(entry);
-                if let Some(folder) = backups {
-                    self.settings.backup_folder = folder;
-                    self.trouble = None;
+                self.settings.select(*entry);
+                if let Some(folder) = backups.flatten()
+                    && !self.place_folders().contains(&folder)
+                {
+                    self.look_now(&folder);
+                    self.settings.places.push(folder);
                 }
                 self.setup = Picked::default();
                 self.opened(vault, false)
             }
-            State::Recovering(recovery) => {
+            State::Recovering(mut recovery) => {
+                let keys = recovery.keys_around();
+                self.relock_history(keys);
                 let path = self.selected()?.path.clone();
                 let older = recovery.older_than_seen(&self.seen.at(&path));
                 let vault = recovery.finish(&typed)?;
-                self.opened(vault, older)
+                self.opened(vault, older)?;
+                self.use_relocked_history();
+                Ok(())
             }
             State::Locked | State::Open(_) => Err(no_key()),
         }
@@ -492,6 +518,11 @@ impl App {
         self.settings.current().ok_or_else(|| AppError::invalid("Choose a vault first."))
     }
 
+    /// Call it only with an open vault, which is always the selected one.
+    pub(crate) fn history_state(&mut self) -> &mut HistoryState {
+        &mut self.settings.current_mut().expect("an open vault is selected").history
+    }
+
     pub(crate) fn save_settings(&self) -> Result<(), AppError> {
         write_json(&self.dirs.settings(), &self.settings).map_err(|_| {
             AppError::new(Code::Other, "Yaksha couldn't save its settings. Is the disk full?")
@@ -520,6 +551,7 @@ impl App {
             replacement: None,
         })));
         self.record_seen();
+        (self.trouble, self.waiting) = (None, None);
         if let Some(entry) = self.settings.current_mut() {
             entry.id = Some(id);
         }

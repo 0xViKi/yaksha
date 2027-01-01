@@ -1,5 +1,6 @@
 //! Where the vault, its backups and the recovery key file are kept.
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -86,7 +87,7 @@ impl App {
     fn setup_backup_folder(&self) -> PathBuf {
         match &self.setup.backups {
             Some(picked) => picked.clone().unwrap_or_else(|| self.dirs.backups()),
-            None => self.backup_folder(),
+            None => self.settings.places.first().cloned().unwrap_or_else(|| self.dirs.backups()),
         }
     }
 
@@ -94,12 +95,15 @@ impl App {
     pub fn hold_sheet(&mut self, file: PathBuf) -> Result<Option<SheetRisk>, AppError> {
         let creating = self.pending_key()?.purpose == KeyPurpose::Create;
         let vault = self.pending_vault_path()?.to_path_buf();
-        let backups = if creating { self.setup_backup_folder() } else { self.backup_folder() };
+        let mut backups = self.place_folders();
+        if creating {
+            backups.push(self.setup_backup_folder());
+        }
         let parent = |path: &Path| real(path.parent().unwrap_or(path));
         let (folder, vault) = (parent(&file), parent(&vault));
         let risk = if folder == vault {
             Some(SheetRisk::BesideVault)
-        } else if folder.starts_with(real(&backups)) {
+        } else if backups.iter().any(|backups| folder.starts_with(real(backups))) {
             Some(SheetRisk::InBackups)
         } else {
             synced(&file).map(|_| SheetRisk::Synced)
@@ -184,28 +188,96 @@ pub(crate) fn check_folder(folder: &Path) -> Result<(), AppError> {
     })
 }
 
-fn real(path: &Path) -> PathBuf {
+pub(crate) fn real(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// Whether both are on one disk, as far as the system says. A missing folder says nothing.
 pub(crate) fn same_disk(vault: &Path, backups: &Path) -> bool {
-    let vault = vault.parent().unwrap_or(vault);
-    match (disk(vault), disk(backups)) {
-        (Some(vault), Some(backups)) => vault == backups,
-        _ => false,
+    Look::at(backups).same_disk(vault)
+}
+
+/// What a folder for backups looks like. Asking can take long, for example if a network drive
+/// does not answer, so the app remembers the last answer instead of waiting for a new one.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Look {
+    pub(crate) there: bool,
+    disk: Option<Disk>,
+}
+
+impl Look {
+    pub(crate) fn at(folder: &Path) -> Self {
+        Self { there: folder.is_dir(), disk: disk(folder) }
+    }
+
+    pub(crate) fn same_disk(&self, vault: &Path) -> bool {
+        self.disk.is_some() && disk(vault.parent().unwrap_or(vault)) == self.disk
+    }
+}
+
+/// Looks at the places without holding the app. Hand the result to `App::looked`.
+pub struct LookJob(Vec<PathBuf>);
+
+/// What the places looked like.
+#[derive(Default)]
+pub struct Looked(BTreeMap<PathBuf, Look>);
+
+impl LookJob {
+    pub fn run(self) -> Looked {
+        Looked(self.0.into_iter().map(|folder| (folder.clone(), Look::at(&folder))).collect())
+    }
+}
+
+impl App {
+    pub fn look_job(&self) -> LookJob {
+        LookJob(self.settings.places.clone())
+    }
+
+    /// From the first call on, the app no longer looks at places by itself. A place that is not
+    /// in `looked` counts as away.
+    pub fn looked(&mut self, looked: Looked) {
+        self.looked = Some(looked);
+    }
+
+    pub(crate) fn look(&self, folder: &Path) -> Look {
+        match &self.looked {
+            Some(looked) if *folder != self.dirs.backups() => {
+                looked.0.get(folder).cloned().unwrap_or_default()
+            }
+            _ => Look::at(folder),
+        }
+    }
+
+    /// The user just chose this folder, so it answers.
+    pub(crate) fn look_now(&mut self, folder: &Path) {
+        if let Some(looked) = &mut self.looked {
+            looked.0.insert(folder.to_owned(), Look::at(folder));
+        }
+    }
+
+    /// The places that are connected, the app's own folder first.
+    pub(crate) fn places_there(&self) -> Vec<PathBuf> {
+        let mut folders = self.place_folders();
+        let own = self.dirs.backups();
+        folders.retain(|folder| *folder == own || self.look(folder).there);
+        folders
     }
 }
 
 #[cfg(unix)]
-fn disk(folder: &Path) -> Option<u64> {
+type Disk = u64;
+#[cfg(not(unix))]
+type Disk = std::ffi::OsString;
+
+#[cfg(unix)]
+fn disk(folder: &Path) -> Option<Disk> {
     use std::os::unix::fs::MetadataExt;
     fs::metadata(folder).ok().map(|data| data.dev())
 }
 
 /// The drive letter or network share.
 #[cfg(not(unix))]
-fn disk(folder: &Path) -> Option<std::ffi::OsString> {
+fn disk(folder: &Path) -> Option<Disk> {
     let first = folder.canonicalize().ok()?;
     first.components().next().map(|part| part.as_os_str().to_ascii_uppercase())
 }

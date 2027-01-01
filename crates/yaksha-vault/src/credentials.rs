@@ -11,14 +11,16 @@ use crate::format::SlotRow;
 use crate::policy::{PasswordProblem, check_new_password};
 use crate::seen::SeenGenerations;
 use crate::store::Store;
-use crate::vault::{Edit, Keys, Vault, unlock_with_recovery};
+use crate::vault::{Edit, Keys, Rewrapped, Vault, unlock_with_recovery};
 
 /// New keys that wait for the user to confirm the new recovery key. Dropping it cancels.
 pub struct Replacement {
-    vault_id: [u8; 16],
-    keys: Arc<Keys>,
+    pub(crate) vault_id: [u8; 16],
+    pub(crate) keys: Arc<Keys>,
     recovery: RecoveryKey,
-    slots: [SlotRow; 2],
+    pub(crate) slots: [SlotRow; 2],
+    /// The record keys under `keys`, if a history needed them already, and for which generation.
+    pub(crate) rewrapped: Option<(u64, Arc<Rewrapped>)>,
 }
 
 impl Replacement {
@@ -74,7 +76,7 @@ impl Vault {
         let recovery = RecoveryKey::generate()?;
         let slots =
             [keys.password_slot(&vault_id, new, kdf)?, keys.recovery_slot(&vault_id, &recovery)?];
-        Ok(Replacement { vault_id, keys: Arc::new(keys), recovery, slots })
+        Ok(Replacement { vault_id, keys: Arc::new(keys), recovery, slots, rewrapped: None })
     }
 
     /// Switches to the new vault key, password and recovery key in one step.
@@ -89,7 +91,10 @@ impl Vault {
         if !r.recovery.matches(typed_recovery) {
             return Err(VaultError::RecoveryMismatch);
         }
-        let rewrapped = self.rewrapped(&r.keys)?;
+        let rewrapped = match r.rewrapped {
+            Some((generation, rewrapped)) if generation == self.generation() => rewrapped,
+            _ => Arc::new(self.rewrapped(&r.keys)?),
+        };
         self.commit(Edit {
             slots: Some(r.slots),
             rekey: Some((r.keys, rewrapped)),
@@ -100,8 +105,8 @@ impl Vault {
 
 /// A vault opened with the recovery key. It shows no items until new credentials are saved.
 pub struct Recovery {
-    vault: Vault,
-    replacement: Replacement,
+    pub(crate) vault: Vault,
+    pub(crate) replacement: Replacement,
 }
 
 impl Recovery {

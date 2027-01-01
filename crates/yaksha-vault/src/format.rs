@@ -101,7 +101,8 @@ const fn padded_size(json_length: usize) -> usize {
 /// The largest stored summary or secret: the largest padded JSON and a 16-byte tag.
 pub(crate) const MAX_CIPHERTEXT: usize = padded_size(MAX_JSON) + 16;
 
-fn label(text: &str) -> Vec<u8> {
+/// A short text after its length in one byte.
+pub fn label(text: &str) -> Vec<u8> {
     let length = u8::try_from(text.len()).expect("labels are short");
     let mut out = vec![length];
     out.extend_from_slice(text.as_bytes());
@@ -147,42 +148,157 @@ pub fn record_aad(part: Part, vault_id: &[u8; 16], id: &RecordId) -> Vec<u8> {
     out
 }
 
-/// Hashes an encoded row: integers at their own width, byte fields after their length as u32.
-struct RowHasher(Sha256);
+/// Receives an encoded row: integers at their own width, byte fields after their length as u32.
+trait RowOut {
+    fn put(&mut self, bytes: &[u8]);
 
-impl RowHasher {
-    fn new() -> Self {
-        Self(Sha256::new())
-    }
-
-    fn integer(mut self, little_endian: &[u8]) -> Self {
-        self.0.update(little_endian);
-        self
-    }
-
-    fn bytes(mut self, field: &[u8]) -> Self {
-        let length = u32::try_from(field.len()).expect("stored fields are far below 4 GiB");
-        self.0.update(length.to_le_bytes());
-        self.0.update(field);
-        self
-    }
-
-    fn finish(self) -> [u8; 32] {
-        self.0.finalize().into()
+    fn field(&mut self, bytes: &[u8]) {
+        let length = u32::try_from(bytes.len()).expect("stored fields are far below 4 GiB");
+        self.put(&length.to_le_bytes());
+        self.put(bytes);
     }
 }
 
-fn slot_digest(slot: &SlotRow) -> [u8; 32] {
-    RowHasher::new()
-        .integer(&[slot.slot_type as u8])
-        .integer(&slot.kdf.memory_kib.to_le_bytes())
-        .integer(&slot.kdf.passes.to_le_bytes())
-        .integer(&slot.kdf.lanes.to_le_bytes())
-        .bytes(&slot.salt)
-        .bytes(&slot.check_value)
-        .bytes(&slot.wrapped.nonce)
-        .bytes(&slot.wrapped.ciphertext)
-        .finish()
+impl RowOut for Sha256 {
+    fn put(&mut self, bytes: &[u8]) {
+        self.update(bytes);
+    }
+}
+
+impl RowOut for Vec<u8> {
+    fn put(&mut self, bytes: &[u8]) {
+        self.extend_from_slice(bytes);
+    }
+}
+
+fn write_slot(slot: &SlotRow, out: &mut impl RowOut) {
+    out.put(&[slot.slot_type as u8]);
+    for setting in [slot.kdf.memory_kib, slot.kdf.passes, slot.kdf.lanes] {
+        out.put(&setting.to_le_bytes());
+    }
+    for field in [&slot.salt[..], &slot.check_value, &slot.wrapped.nonce, &slot.wrapped.ciphertext]
+    {
+        out.field(field);
+    }
+}
+
+fn write_record(row: &RecordRow, out: &mut impl RowOut) {
+    out.field(&row.id.item_id);
+    out.put(&row.id.revision.to_le_bytes());
+    out.put(&[row.id.kind as u8, row.id.state as u8]);
+    match &row.body {
+        Some(body) => {
+            for sealed in [&body.key, &body.summary, &body.secret] {
+                out.field(&sealed.nonce);
+                out.field(&sealed.ciphertext);
+            }
+        }
+        None => (0..6).for_each(|_| out.field(&[])),
+    }
+}
+
+/// The bytes that `slot_digest` hashes.
+pub fn encode_slot(slot: &SlotRow) -> Vec<u8> {
+    let mut out = Vec::new();
+    write_slot(slot, &mut out);
+    out
+}
+
+/// The bytes that `digest` hashes.
+pub fn encode_record(row: &RecordRow) -> Vec<u8> {
+    let mut out = Vec::new();
+    write_record(row, &mut out);
+    out
+}
+
+/// Reads what `RowOut` wrote. Everything that could not have been written is `None`.
+struct RowIn<'a>(&'a [u8]);
+
+impl<'a> RowIn<'a> {
+    fn array<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let (head, rest) = self.0.split_first_chunk::<N>()?;
+        self.0 = rest;
+        Some(*head)
+    }
+
+    fn u32(&mut self) -> Option<u32> {
+        self.array().map(u32::from_le_bytes)
+    }
+
+    fn field(&mut self) -> Option<&'a [u8]> {
+        let length = self.u32()? as usize;
+        let (field, rest) = self.0.split_at_checked(length)?;
+        self.0 = rest;
+        Some(field)
+    }
+
+    fn fixed<const N: usize>(&mut self) -> Option<[u8; N]> {
+        self.field()?.try_into().ok()
+    }
+
+    fn sealed(&mut self, valid: impl Fn(usize) -> bool) -> Option<Sealed> {
+        let nonce = self.fixed()?;
+        let ciphertext = self.field().filter(|c| valid(c.len()))?.to_vec();
+        Some(Sealed { nonce, ciphertext })
+    }
+
+    fn end(&self) -> Option<()> {
+        self.0.is_empty().then_some(())
+    }
+}
+
+pub fn decode_slot(bytes: &[u8]) -> Option<SlotRow> {
+    let mut row = RowIn(bytes);
+    let slot_type = match row.array()? {
+        [1] => SlotType::Password,
+        [2] => SlotType::Recovery,
+        _ => return None,
+    };
+    let kdf = KdfParams { memory_kib: row.u32()?, passes: row.u32()?, lanes: row.u32()? };
+    let (salt, check_value) = (row.fixed()?, row.fixed()?);
+    let wrapped = row.sealed(|length| length == 48)?;
+    row.end()?;
+    let none = KdfParams { memory_kib: 0, passes: 0, lanes: 0 };
+    let valid = slot_type == SlotType::Password || (kdf == none && salt == [0; 16]);
+    valid.then_some(SlotRow { slot_type, kdf, salt, check_value, wrapped })
+}
+
+pub fn decode_record(bytes: &[u8]) -> Option<RecordRow> {
+    let mut row = RowIn(bytes);
+    let item_id = row.fixed()?;
+    let revision = row.array().map(u64::from_le_bytes)?;
+    let [kind, state] = row.array()?;
+    let kind = match kind {
+        1 => Kind::Item,
+        2 => Kind::Organiser,
+        _ => return None,
+    };
+    let state = match state {
+        0 => State::Live,
+        1 => State::Trash,
+        2 => State::Deleted,
+        _ => return None,
+    };
+    let body = if state == State::Deleted {
+        (0..6).try_for_each(|_| row.field().filter(|f| f.is_empty()).map(drop))?;
+        None
+    } else {
+        let content = |l: usize| (272..=MAX_CIPHERTEXT).contains(&l) && l % BLOCK == 16;
+        Some(RecordBody {
+            key: row.sealed(|length| length == 48)?,
+            summary: row.sealed(content)?,
+            secret: row.sealed(content)?,
+        })
+    };
+    row.end()?;
+    let valid = (1..=i64::MAX as u64).contains(&revision);
+    valid.then_some(RecordRow { id: RecordId { item_id, revision, kind, state }, body })
+}
+
+pub fn slot_digest(slot: &SlotRow) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    write_slot(slot, &mut hasher);
+    hasher.finalize().into()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,24 +309,10 @@ pub struct RecordDigest {
 }
 
 pub fn digest(row: &RecordRow) -> RecordDigest {
-    let mut hasher = RowHasher::new()
-        .bytes(&row.id.item_id)
-        .integer(&row.id.revision.to_le_bytes())
-        .integer(&[row.id.kind as u8])
-        .integer(&[row.id.state as u8]);
-    match &row.body {
-        Some(body) => {
-            for sealed in [&body.key, &body.summary, &body.secret] {
-                hasher = hasher.bytes(&sealed.nonce).bytes(&sealed.ciphertext);
-            }
-        }
-        None => {
-            for _ in 0..6 {
-                hasher = hasher.bytes(&[]);
-            }
-        }
-    }
-    RecordDigest { item_id: row.id.item_id, revision: row.id.revision, sha256: hasher.finish() }
+    let mut hasher = Sha256::new();
+    write_record(row, &mut hasher);
+    let sha256 = hasher.finalize().into();
+    RecordDigest { item_id: row.id.item_id, revision: row.id.revision, sha256 }
 }
 
 /// Authenticates both slots and every revision. `records` may be in any order.
@@ -221,8 +323,18 @@ pub fn manifest_tag(
     slots: &[SlotRow; 2],
     records: &[RecordDigest],
 ) -> [u8; 32] {
-    let mut slots: Vec<&SlotRow> = slots.iter().collect();
-    slots.sort_by_key(|s| s.slot_type as u8);
+    let slots = slots.each_ref().map(|slot| (slot.slot_type as u8, slot_digest(slot)));
+    manifest_mac(key, &manifest_message(vault_id, generation, slots, records))
+}
+
+/// What the manifest covers. Each slot is its type and digest.
+pub fn manifest_message(
+    vault_id: &[u8; 16],
+    generation: u64,
+    mut slots: [(u8, [u8; 32]); 2],
+    records: &[RecordDigest],
+) -> Vec<u8> {
+    slots.sort_by_key(|(slot_type, _)| *slot_type);
     let mut records: Vec<&RecordDigest> = records.iter().collect();
     records.sort_by_key(|r| (r.item_id, r.revision));
 
@@ -232,8 +344,8 @@ pub fn manifest_tag(
     message.extend_from_slice(vault_id);
     message.extend_from_slice(&generation.to_le_bytes());
     message.push(slots.len() as u8);
-    for slot in slots {
-        message.extend_from_slice(&slot_digest(slot));
+    for (_, digest) in slots {
+        message.extend_from_slice(&digest);
     }
     message.extend_from_slice(&(records.len() as u64).to_le_bytes());
     for record in records {
@@ -241,5 +353,5 @@ pub fn manifest_tag(
         message.extend_from_slice(&record.revision.to_le_bytes());
         message.extend_from_slice(&record.sha256);
     }
-    manifest_mac(key, &message)
+    message
 }

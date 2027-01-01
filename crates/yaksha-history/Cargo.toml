@@ -1,0 +1,29 @@
+[package]
+name = "yaksha-history"
+description = "Snapshots of an encrypted Yaksha vault. Unaudited."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# Adds ways to break a history on purpose. For tests only: never enable it in an application.
+test-hooks = ["yaksha-vault/test-hooks"]
+
+[dependencies]
+rusqlite.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+yaksha-crypto.workspace = true
+yaksha-vault.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+zeroize.workspace = true
+
+[lints]
+workspace = true

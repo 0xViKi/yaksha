@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
+use yaksha_history::Kind as SnapshotKind;
 use yaksha_vault::{Field, Folder, FolderId, ItemId, Organiser, Secret, Summary, Vault};
 use zeroize::Zeroizing;
 
@@ -301,10 +302,24 @@ impl App {
         self.change(|vault| vault.restore_from_trash(id))
     }
 
-    /// Removes an item in Trash and its history for good. Backups still have it.
-    pub fn delete_forever(&mut self, id: &str, password: &str) -> Result<(), AppError> {
-        let id = parse_id(id)?;
-        self.guarded(|app| app.change(|vault| vault.delete_permanently(id, password)))
+    /// Removes an item in Trash and its history for good. `forget` also takes it out of every
+    /// backup in the places, at once or as soon as they are connected.
+    pub fn delete_forever(
+        &mut self,
+        id: &str,
+        password: &str,
+        forget: bool,
+    ) -> Result<(), AppError> {
+        let item = parse_id(id)?;
+        self.guarded(|app| app.change(|vault| vault.delete_permanently(item, password)))?;
+        if forget {
+            self.history_state().forget.push(id.into());
+            let now = now();
+            self.replace_all_copies(now);
+            // If this fails, the next tick tries again and the status says why.
+            let _ = self.take(SnapshotKind::Automatic, None, now);
+        }
+        Ok(())
     }
 
     /// Every kept version, newest first.
@@ -409,7 +424,7 @@ fn find(vault: &Vault, id: ItemId) -> Result<(u64, &Summary), AppError> {
         .ok_or_else(|| yaksha_vault::VaultError::NotFound.into())
 }
 
-fn parse_id<T: DeserializeOwned>(text: &str) -> Result<T, AppError> {
+pub(crate) fn parse_id<T: DeserializeOwned>(text: &str) -> Result<T, AppError> {
     serde_json::from_value(Value::String(text.into()))
         .map_err(|_| AppError::invalid("That item is no longer there."))
 }

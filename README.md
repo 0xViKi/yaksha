@@ -51,6 +51,7 @@ Every pull request also keeps unsigned test installers for Linux, Windows and ma
 | --- | --- |
 | `crates/yaksha-crypto` | Keys, password hashing, encryption and the recovery key |
 | `crates/yaksha-vault` | The vault file: items, history, Trash, password changes, copies and rescue |
+| `crates/yaksha-history` | The backup history: linked snapshots of encrypted records |
 | `crates/yaksha-app` | The rules of the desktop app, without a window |
 | `crates/yaksha-screen` | Notices that the computer sleeps or its screen locks |
 | `apps/desktop` | The desktop app: a Tauri window and React screens |

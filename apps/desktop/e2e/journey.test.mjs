@@ -163,13 +163,15 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
 
   await step("a backup is made and proves that it works", async () => {
     await app.press("Settings");
-    for (const [i, name] of ["Look", "Locking", "Copying and privacy", "Vault file", "Password and recovery", "Older versions", "Keys", "About", "Backups"].entries()) {
+    for (const [i, name] of ["Look", "Locking", "Copying and privacy", "Vault file", "Password and recovery", "Older versions", "Keys", "About"].entries()) {
       await app.press(name);
       await app.accessible(`10-settings-${i}`);
     }
-    await app.press("Back up now");
-    await app.see("Backed up and checked: 1 item.");
-    await (await app.find(By.css(".backups button"))).click();
+    await app.press("Backups");
+    await app.press("Take a snapshot");
+    await app.press("Take it");
+    await app.see("Snapshot taken.");
+    await app.press("Test this snapshot");
     await app.fill("Master password", PASSWORD);
     await app.press("Test it");
     await app.see("This backup works.");
@@ -212,18 +214,17 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
   });
 
   await step("a backup restores as a second vault", async () => {
-    await app.press("Settings");
     await app.press("Backups");
-    await app.press("Restore a backup");
+    await app.press("Restore the whole vault");
     await app.press("Lock and continue");
     await app.see("Your current vault isn't changed.");
     await app.find(By.css("[name=backup]"));
     await app.accessible("14-restore");
-    // The newest backup, which was made before the password changed.
-    await app.fill("Master password", PASSWORD);
+    // The user forgot the old password, so the whole history is locked again with the new one.
+    await app.fill("Master password", NEW_PASSWORD);
     await app.press("Restore");
     await app.see("The backup is restored as a new vault.");
-    await app.unlock(PASSWORD);
+    await app.unlock(NEW_PASSWORD);
     await app.see("Library card");
   });
 });

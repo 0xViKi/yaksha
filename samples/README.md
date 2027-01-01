@@ -19,6 +19,10 @@ The JSON inside the vaults is described in the
 `expected.json`, `summary`, `secret` and `organiser` are those JSON objects unchanged. JSON objects
 have no order, so compare them as values and not as text.
 
+`small.yaksha-history` is a backup history with three snapshots of an empty vault, from which fuzzing
+starts. Its format is in the
+[round two design](../docs/superpowers/specs/2027-01-01-desktop-round-two-design.md#history-file-version-1).
+
 Opening a vault locks it, so work on a copy. To write new samples into an empty folder:
 
 ```text

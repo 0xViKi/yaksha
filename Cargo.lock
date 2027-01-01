@@ -1325,6 +1325,7 @@ dependencies = [
  "time",
  "ts-rs",
  "yaksha-crypto",
+ "yaksha-history",
  "yaksha-vault",
  "zeroize",
  "zxcvbn",
@@ -1344,6 +1345,21 @@ dependencies = [
  "subtle",
  "thiserror",
  "unicode-normalization",
+ "zeroize",
+]
+
+[[package]]
+name = "yaksha-history"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "rusqlite",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "yaksha-crypto",
+ "yaksha-vault",
  "zeroize",
 ]
 

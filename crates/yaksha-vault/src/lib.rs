@@ -7,11 +7,13 @@
 mod claim;
 mod copy;
 mod credentials;
+pub mod file;
 pub mod format;
 mod model;
 pub mod policy;
 mod salvage;
 mod seen;
+mod snapshot;
 pub mod store;
 mod text;
 mod vault;
@@ -23,6 +25,7 @@ pub use credentials::{Recovery, Replacement};
 pub use model::{Field, Folder, FolderId, HistoryLimit, ItemId, Organiser, Secret, Summary};
 pub use salvage::{Salvage, salvage, salvage_with_recovery_key};
 pub use seen::SeenGenerations;
+pub use snapshot::{Manifest, SnapshotKeys, rebuild};
 #[cfg(feature = "test-hooks")]
 pub use vault::KeysForTest;
 pub use vault::{NewVault, Opened, Vault, VaultError};
