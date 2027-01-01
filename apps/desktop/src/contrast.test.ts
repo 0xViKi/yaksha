@@ -1,11 +1,9 @@
 // Checks every colour pair of the style sheet against WCAG 2.2 AA, in each theme and accent.
-import { readFileSync } from "node:fs";
-
 import { describe, expect, test } from "vitest";
 
-type Colour = [number, number, number];
+import css from "./theme.css?raw";
 
-const css = readFileSync(new URL("./theme.css", import.meta.url), "utf8");
+type Colour = [number, number, number];
 
 function block(selector: string): Record<string, string> {
   const body = css.split(`${selector} {`)[1]?.split("}")[0] ?? "";

@@ -32,8 +32,11 @@ impl SeenGenerations for Unseen {
     fn record(&self, _: &[u8; 16], _: u64) {}
 }
 
-/// Adds items as if they had been saved earlier. Each is a list of (days ago, password, notes).
-fn add_old(home: &Home, items: &[(&str, &[(i64, &str, &str)])]) {
+/// A title, and the versions of the item as (days ago, password, notes).
+type Aged<'a> = (&'a str, &'a [(i64, &'a str, &'a str)]);
+
+/// Adds items as if they had been saved earlier.
+fn add_old(home: &Home, items: &[Aged]) {
     let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs() as i64;
     let file = home.path("data/vaults/Home.yaksha");
     let mut vault = Vault::open(&file, PASSWORD, &Unseen).unwrap().vault;

@@ -19,7 +19,7 @@
   --control: #1a2233;
   --control-hot: color-mix(in srgb, var(--fill) 22%, #182030);
   --field: #0b0f18;
-  --selected: color-mix(in srgb, var(--fill) 24%, #121722);
+  --selected: color-mix(in srgb, var(--fill) 20%, #121722);
   --text: #eef1f8;
   --muted: #b4bdd0;
   --line: #323d56;
@@ -37,7 +37,7 @@
   --bad: #ff95a5;
   --digit: #ff9fe9;
   --symbol: #7ce4ff;
-  --dim: 0.84;
+  --dim: 0.9;
   --shade: rgba(5, 7, 12, 0.66);
 }
 

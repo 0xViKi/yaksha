@@ -5,11 +5,15 @@ Date: 1 January 2027. Status: accepted where V is named. The rest are Claude's c
 | Decision | Reason | Consequence |
 | --- | --- | --- |
 | Backups have no password of their own (**V**) | One password fewer to lose | A backup opens with the master password or recovery key that the vault had at that time |
-| Aurora neon glass look (**V**) | V's choice | Solid panels are a setting, and the lock screen is always dark |
+| Neon glass with the colours and hover effect of V's NoAd project (**V**) | V's choice, after four rounds of pictures | Seven accents, three panel shapes, four button shapes and a calm mode are settings. A test checks the contrast of every combination of accent and theme |
+| While locked, the window is only the glass box (**V**) | V's choice | The window has no system frame and draws its own buttons. "Use a normal window" and solid panels bring the frame back. Without a compositor the corners of the box have a solid ground |
+| Every vault layout stays: Hub, Tiles, Focus and Table (**V**) | People look for things in different ways | Each layout is tested with the keyboard alone |
 | Every rule lives in `yaksha-app`, without a window | Locking and backups can be tested in milliseconds | The Tauri side only passes calls on |
 | `apps/desktop/src-tauri` is its own Cargo workspace | The vault builds and is checked without a browser engine | Two lock files |
 | The page never gets a key or a file path | A fault in the page should reach as little as possible | File pickers and copying are in Rust |
 | Lock after 5 minutes and clear the clipboard after 10 seconds | From the approved pictures | Both are settings |
 | No 10 minute delay before recovery | Without a server, anyone with the file and key could skip it | Differs from the product specification |
 | Keep automatic backups for 24 hours, then daily for 30 days, weekly for 12 weeks and monthly for 12 months | Covers a mistake that is noticed late, with little space | Backups the user makes are never removed |
+| Vault health is counted in pieces of at most 40 ms | 10,000 passwords take seconds to judge | The app answers in between. Results are kept only until the vault locks |
+| The items used since unlocking are never saved | They would tell what somebody does with the vault | After unlocking, the list shows what changed last |
 | Plain CSS and few packages | Less code from others next to secrets | The controls are our own |

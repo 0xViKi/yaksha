@@ -1,6 +1,6 @@
 # Round Two, Step 1: Look and Vault Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Give the desktop app its new look, its frameless windows and the four vault layouts.
 
@@ -44,8 +44,8 @@
 - `View::{Weak, Reused, Old}`.
 - `App::health() -> Result<Health, AppError>`, `Health { checked, total, strong, weak, reused, old }`, all counts. Each call works for at most 40 ms. Results are kept by item and version, in memory only. Passwords are compared through a hash with a random key for each unlock.
 
-- [ ] Failing tests: old settings load; unknown sizes are ignored; each kind is copied, and a missing one gives `Code::Invalid`; the three health views; a changed note does not make an old password young; a changed password does; results vanish on lock; items in Trash do not count
-- [ ] Implement, regenerate the bindings, run `cargo test -p yaksha-app`, commit
+- [x] Failing tests: old settings load; unknown sizes are ignored; each kind is copied, and a missing one gives `Code::Invalid`; the three health views; a changed note does not make an old password young; a changed password does; results vanish on lock; items in Trash do not count
+- [x] Implement, regenerate the bindings, run `cargo test -p yaksha-app`, commit
 
 ### Task 2: Windows (`apps/desktop/src-tauri`)
 
@@ -53,9 +53,9 @@
 
 **Produces:** commands `fit_window(width, height, framed) -> bool` (whether the window is see-through), `copy_item(id, what)`, `health()`. `window::place(old, new, screen) -> Rect` keeps the middle and stays on the screen.
 
-- [ ] Failing unit tests for `place`: grows around the middle; never leaves the screen; never larger than the screen
-- [ ] Implement: see-through and frameless unless `normal_window` or `solid_panels`; locked size comes from the page and is limited; open size comes from `App::window_size`, and is remembered on locking and closing
-- [ ] `cargo test`, `cargo clippy`, commit
+- [x] Failing unit tests for `place`: grows around the middle; never leaves the screen; never larger than the screen
+- [x] Implement: see-through and frameless unless `normal_window` or `solid_panels`; locked size comes from the page and is limited; open size comes from `App::window_size`, and is remembered on locking and closing
+- [x] `cargo test`, `cargo clippy`, commit
 
 ### Task 3: Colours and shapes (`apps/desktop/src`)
 
@@ -63,14 +63,14 @@
 
 **Produces:** tokens per theme and accent in `theme.css`; `Mark({ size, open })`; `.panel` with `Notch`, `Neon` and `Frame`; four button styles; `Segments`, `Swatches`, `CopyButton`.
 
-- [ ] Failing test: `contrast.test.ts` resolves every token for 7 accents × 2 themes and checks each text and ground pair, plain and dimmed
-- [ ] Implement until it passes, commit
+- [x] Failing test: `contrast.test.ts` resolves every token for 7 accents × 2 themes and checks each text and ground pair, plain and dimmed
+- [x] Implement until it passes, commit
 
 ### Task 4: Locked screens
 
 **Files:** `locked/*.tsx`, `App.tsx`
 
-- [ ] The box reports its size, its eyes follow the pointer, close while a hidden password is typed, and open on unlock; own close button; ring of light on locking and unlocking; a normal window paints its own ground
+- [x] The box reports its size, its eyes follow the pointer, close while a hidden password is typed, and open on unlock; own close button; ring of light on locking and unlocking; a normal window paints its own ground
 
 ### Task 5: Vault
 
@@ -78,11 +78,11 @@
 
 **Produces:** the four layouts from one `Items` component (`tiles`, `table`, `focus`), one detail area, the command bar, keys Ctrl+K B C U Shift+U F N G L and arrows, draining light, look settings with a live change.
 
-- [ ] Failing test for the hexagon's arcs; implement; commit
+- [x] Failing test for the hexagon's arcs; implement; commit
 
 ### Task 6: Window tests and documents
 
 **Files:** `e2e/*.mjs`, `README.md`, `docs/VERIFICATION.md`, `docs/adr/0002-desktop-app.md`
 
-- [ ] Adapt the 27 tests. Add: each layout by keyboard alone, the command bar, copy keys, large type, health lists, every look setting against axe, window sizes when locked and open, 10,000 items in tiles and table
-- [ ] Full checks once, pictures in dark and light, pull request
+- [x] Adapt the 27 tests. Add: each layout by keyboard alone, the command bar, copy keys, large type, health lists, every look setting against axe, window sizes when locked and open, 10,000 items in tiles and table
+- [x] Full checks once, pictures in dark and light, pull request

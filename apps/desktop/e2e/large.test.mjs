@@ -18,18 +18,24 @@ test("10,000 items stay quick", async (t) => {
       } });
     }
   `, ITEMS);
-  await app.press("Lock now");
+  await app.press("Lock");
   await app.unlock();
+  await app.settled();
+  const counting = Date.now();
+  await app.wait(async () => (await app.driver.findElement(By.css(".health")).getText()).includes("of 10000 good"), 60_000, "not all were checked");
+  await app.gone("Checking your passwords.");
+  t.diagnostic(`checking every password took another ${Date.now() - counting} ms`);
+  await app.press("All items");
   await app.see("10,000 items");
 
-  const rows = await app.driver.findElements(By.css("[role=option]"));
-  assert.ok(rows.length < 60, `${rows.length} rows are drawn`);
+  const rows = await app.driver.findElements(By.css("[data-id]"));
+  assert.ok(rows.length < 60, `${rows.length} items are drawn`);
   await app.accessible("30-large");
 
   const search = await app.driver.findElement(By.css("input[type=search]"));
   const started = Date.now();
   await search.sendKeys("site 04321");
-  await app.wait(async () => (await app.driver.findElements(By.css("[role=option]"))).length === 1, 5000);
+  await app.wait(async () => (await app.driver.findElements(By.css("[data-id]"))).length === 1, 5000);
   t.diagnostic(`typing and searching took ${Date.now() - started} ms`);
   assert.ok(Date.now() - started < 2000);
 

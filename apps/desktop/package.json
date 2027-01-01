@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run src",
-    "e2e": "node --test e2e/*.test.mjs",
+    "e2e": "node --test --test-concurrency=2 e2e/*.test.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

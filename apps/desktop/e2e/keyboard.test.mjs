@@ -55,16 +55,27 @@ test("everything works with the keyboard alone", async (t) => {
       await app.find(By.xpath(`//h1[text()='${name}']`));
     }
     await app.shortcut("k");
-    await app.wait(async () => (await focused(app)).startsWith("Search"), 5000);
-    await app.keys(Key.ARROW_DOWN, Key.HOME);
+    await app.wait(async () => (await focused(app)).startsWith("Find"), 5000);
+    await app.keys("bak");
+    await app.find(By.xpath("//*[@role='option'][@aria-selected='true'][contains(., 'Bakery')]"));
+    await app.accessible("19-command-bar");
+    await app.driver.actions().keyDown(Key.SHIFT).sendKeys(Key.ENTER).keyUp(Key.SHIFT).perform();
     await app.find(By.xpath("//h1[text()='Bakery']"));
-    await app.keys(Key.ARROW_DOWN);
-    await app.find(By.xpath("//h1[text()='Cinema']"));
-    await app.keys(Key.END);
-    await app.find(By.xpath("//h1[text()='Dentist']"));
-    await tabTo(app, "Copy password");
+    await app.shortcut("k");
+    await app.keys("cine");
+    await app.find(By.xpath("//*[@role='option'][@aria-selected='true'][contains(., 'Cinema')]"));
     await app.keys(Key.ENTER);
-    await app.see("Password copied.");
+    await app.see("Password of “Cinema” copied.");
+    assert.equal(await app.clipboard(), "made up Cinema");
+
+    await app.shortcut("f");
+    await app.wait(async () => (await focused(app)).startsWith("Filter"), 5000);
+    await app.keys(Key.ARROW_DOWN, Key.END);
+    await app.wait(async () => (await focused(app)).includes("Dentist"), 5000);
+    await app.keys(Key.ENTER);
+    await app.find(By.xpath("//h1[text()='Dentist']"));
+    await app.shortcut("c");
+    await app.see("Password of “Dentist” copied.");
     assert.equal(await app.clipboard(), "made up Dentist");
   });
 
@@ -86,12 +97,12 @@ test("everything works with the keyboard alone", async (t) => {
 
   await step("light theme, large text, solid panels and narrow windows", async () => {
     await app.shortcut(",");
-    await app.press("Look and access");
-    await app.choose("Theme", "Light");
+    await app.press("Look");
+    await app.pick("Theme", "Light");
     await app.wait(async () => (await app.driver.executeScript("return document.documentElement.dataset.theme")) === "light", 5000);
     await app.accessible("20-settings-light");
-    await app.press("Settings");
-    await (await app.find(By.xpath("//*[@role='option'][contains(., 'Cinema')]"))).click();
+    await app.press("All items");
+    await (await app.item("Cinema")).click();
     await app.find(By.xpath("//h1[text()='Cinema']"));
     await app.accessible("21-vault-light");
     await app.press("Edit");
@@ -100,20 +111,21 @@ test("everything works with the keyboard alone", async (t) => {
     await app.press("Cancel");
 
     await app.shortcut(",");
-    await app.press("Look and access");
-    await app.choose("Theme", "Dark");
+    await app.press("Look");
+    await app.pick("Theme", "Dark");
     await app.choose("Text size", "150%");
     await (await app.input("Solid panels")).click();
-    await app.press("Settings");
-    await (await app.find(By.xpath("//*[@role='option'][contains(., 'Cinema')]"))).click();
+    await app.press("All items");
+    await (await app.item("Cinema")).click();
     for (const width of [1440, 900, 600]) {
-      await app.driver.manage().window().setRect({ x: 0, y: 0, width, height: 760 });
+      await app.resize(width, 760);
       await app.driver.sleep(300);
       await app.accessible(`23-large-text-${width}`);
       const wide = await app.driver.executeScript("return document.documentElement.scrollWidth - innerWidth");
       assert.ok(wide <= 0, `content is ${wide} px wider than a ${width} px window`);
     }
-    await app.press("Menu");
-    await app.accessible("24-menu");
+    await app.press("Folders");
+    await app.find(By.css(".places"));
+    await app.accessible("24-folders");
   });
 });
