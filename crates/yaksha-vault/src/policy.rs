@@ -16,6 +16,8 @@ pub enum PasswordProblem {
     TooLong,
     #[error("this password is on a list of common passwords")]
     Common,
+    #[error("choose a password this vault does not use now")]
+    Unchanged,
 }
 
 pub fn check_new_password(password: &str) -> Result<(), PasswordProblem> {

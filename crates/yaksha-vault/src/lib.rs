@@ -4,13 +4,23 @@
 //! This crate is unaudited: use test data only.
 #![forbid(unsafe_code)]
 
+mod copy;
+mod credentials;
 pub mod format;
 mod model;
 pub mod policy;
+mod salvage;
 mod seen;
 pub mod store;
 mod vault;
 
+#[cfg(feature = "test-hooks")]
+pub use copy::upgrade_for_test;
+pub use copy::{CopyReport, Upgrade, restore_copy, upgrade};
+pub use credentials::{Recovery, Replacement};
 pub use model::{Field, Folder, FolderId, HistoryLimit, ItemId, Organiser, Secret, Summary};
+pub use salvage::{Salvage, salvage, salvage_with_recovery_key};
 pub use seen::SeenGenerations;
+#[cfg(feature = "test-hooks")]
+pub use vault::KeysForTest;
 pub use vault::{NewVault, Opened, Vault, VaultError};

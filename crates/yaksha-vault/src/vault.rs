@@ -4,15 +4,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use unicode_normalization::UnicodeNormalization;
 use yaksha_crypto::{
-    CryptoError, KdfParams, Key32, Purpose, RecoveryKey, check_value, derive, open,
+    CryptoError, KdfParams, Key32, Purpose, RecoveryKey, Sealed, check_value, derive, open,
     password_secret, random_bytes, same, seal, unwrap, wrap,
 };
 use zeroize::Zeroizing;
 
+use crate::copy::CopyReport;
 use crate::format::{
     FormatError, Kind, Part, RecordBody, RecordDigest, RecordId, RecordRow, SlotRow, SlotType,
     State, digest, manifest_tag, pad, record_aad, slot_aad, unpad,
@@ -228,18 +230,20 @@ pub(crate) fn unlock_with_password(
     slots: &[SlotRow; 2],
     vault_id: &[u8; 16],
     password: &str,
-) -> Result<Keys, VaultError> {
+) -> Result<Arc<Keys>, VaultError> {
     let slot = &slots[0];
     let secret = password_secret(password, &slot.salt, &slot.kdf)?;
-    open_slot(slot, vault_id, &secret).ok_or(VaultError::WrongPasswordOrDamagedSlot)
+    open_slot(slot, vault_id, &secret).map(Arc::new).ok_or(VaultError::WrongPasswordOrDamagedSlot)
 }
 
 pub(crate) fn unlock_with_recovery(
     slots: &[SlotRow; 2],
     vault_id: &[u8; 16],
     recovery: &RecoveryKey,
-) -> Result<Keys, VaultError> {
-    open_slot(&slots[1], vault_id, recovery.as_key()).ok_or(VaultError::WrongRecoveryOrDamagedSlot)
+) -> Result<Arc<Keys>, VaultError> {
+    open_slot(&slots[1], vault_id, recovery.as_key())
+        .map(Arc::new)
+        .ok_or(VaultError::WrongRecoveryOrDamagedSlot)
 }
 
 /// A vault that waits for the user to confirm the recovery key. Nothing is on disk yet.
@@ -247,7 +251,7 @@ pub struct NewVault {
     password: Zeroizing<String>,
     recovery: RecoveryKey,
     vault_id: [u8; 16],
-    keys: Keys,
+    keys: Arc<Keys>,
     slots: [SlotRow; 2],
 }
 
@@ -256,7 +260,7 @@ impl NewVault {
         check_new_password(password)?;
         let mut vault_id = [0; 16];
         random_bytes(&mut vault_id)?;
-        let keys = Keys::generate(&vault_id)?;
+        let keys = Arc::new(Keys::generate(&vault_id)?);
         let recovery = RecoveryKey::generate()?;
         let slots = [
             keys.password_slot(&vault_id, password, kdf)?,
@@ -315,8 +319,13 @@ impl PendingFile {
         if target.try_exists().map_err(StoreError::from)? {
             return Err(StoreError::AlreadyExists.into());
         }
+        Self::beside(target)
+    }
+
+    /// Picks an unused name in the same folder as `path`.
+    pub(crate) fn beside(path: &Path) -> Result<Self, VaultError> {
         let name = format!(".yaksha-{}.tmp", ItemId::generate()?);
-        Ok(Self { path: target.with_file_name(name) })
+        Ok(Self { path: path.with_file_name(name) })
     }
 
     /// Gives the file its final name, without ever replacing another file.
@@ -334,13 +343,20 @@ impl PendingFile {
                 })?;
             }
         }
-        #[cfg(unix)]
-        {
-            let folder = target.parent().filter(|p| !p.as_os_str().is_empty());
-            fs::File::open(folder.unwrap_or(Path::new(".")))?.sync_all()?;
-        }
-        Ok(())
+        sync_folder(target)
     }
+}
+
+/// Makes a new or changed file name survive a power cut, where the system allows it.
+pub(crate) fn sync_folder(file: &Path) -> Result<(), StoreError> {
+    #[cfg(unix)]
+    {
+        let folder = file.parent().filter(|p| !p.as_os_str().is_empty());
+        fs::File::open(folder.unwrap_or(Path::new(".")))?.sync_all()?;
+    }
+    #[cfg(not(unix))]
+    let _ = file;
+    Ok(())
 }
 
 impl Drop for PendingFile {
@@ -364,10 +380,10 @@ struct Current {
 
 /// An open vault. Dropping or locking it wipes the keys and summaries.
 pub struct Vault {
-    store: Store,
+    pub(crate) store: Store,
     meta: Meta,
-    slots: [SlotRow; 2],
-    keys: Keys,
+    pub(crate) slots: [SlotRow; 2],
+    pub(crate) keys: Arc<Keys>,
     /// Every stored revision, including deleted markers and the organiser.
     digests: BTreeMap<([u8; 16], u64), [u8; 32]>,
     items: BTreeMap<ItemId, Current>,
@@ -393,7 +409,7 @@ impl Vault {
     /// Unlocks, verifies the manifest, and only then decrypts summaries.
     pub(crate) fn load(
         store: Store,
-        unlock: impl FnOnce(&[SlotRow; 2], &[u8; 16]) -> Result<Keys, VaultError>,
+        unlock: impl FnOnce(&[SlotRow; 2], &[u8; 16]) -> Result<Arc<Keys>, VaultError>,
     ) -> Result<Self, VaultError> {
         let meta = store.meta()?;
         let slots = store.slots()?;
@@ -448,6 +464,14 @@ impl Vault {
             return Err(VaultError::DamagedOrModified);
         }
         Ok(vault)
+    }
+
+    /// Items that are not permanently deleted, and the newest `modified` time among them.
+    pub(crate) fn report(&self) -> CopyReport {
+        CopyReport {
+            items: self.items.len() as u64,
+            last_modified: self.items.values().map(|c| c.summary.modified).max().unwrap_or(0),
+        }
     }
 
     /// Closes the file and wipes the keys and summaries, as far as Rust allows.
@@ -571,7 +595,7 @@ impl Vault {
         }
         let row = self.organiser_row(&value)?;
         let remove = self.pruned(self.organiser_id, 1, value.history_limit);
-        self.commit(vec![row], remove, None)?;
+        self.commit(Edit { put: vec![row], remove, ..Edit::default() })?;
         self.organiser = value;
         self.organiser_revision += 1;
         Ok(())
@@ -620,7 +644,7 @@ impl Vault {
             remove.extend(old_organisers.filter(|(_, r)| *r != self.organiser_revision));
         }
 
-        self.commit(put, remove, None)?;
+        self.commit(Edit { put, remove, ..Edit::default() })?;
         self.items.remove(&id);
         if changed {
             self.organiser = organiser;
@@ -642,7 +666,7 @@ impl Vault {
         for id in self.items.keys() {
             remove.extend(self.pruned(*id, 0, limit));
         }
-        self.commit(vec![row], remove, None)?;
+        self.commit(Edit { put: vec![row], remove, ..Edit::default() })?;
         self.organiser = organiser;
         self.organiser_revision += 1;
         Ok(())
@@ -679,7 +703,7 @@ impl Vault {
             &encode(secret)?,
         )?;
         let remove = self.pruned(id, 1, self.organiser.history_limit);
-        self.commit(vec![row], remove, None)?;
+        self.commit(Edit { put: vec![row], remove, ..Edit::default() })?;
         self.items.insert(id, Current { revision, state, summary });
         Ok(revision)
     }
@@ -717,53 +741,97 @@ impl Vault {
         if digest(&row).sha256 == *expected { Ok(row) } else { Err(VaultError::DamagedOrModified) }
     }
 
-    fn check_password(&self, password: &str) -> Result<(), VaultError> {
+    pub(crate) fn check_password(&self, password: &str) -> Result<(), VaultError> {
         unlock_with_password(&self.slots, &self.meta.vault_id, password).map(drop)
     }
 
-    /// Saves a change with its new manifest. In-memory state changes only if that succeeds.
-    fn commit(
-        &mut self,
-        put: Vec<RecordRow>,
-        remove: Vec<([u8; 16], u64)>,
-        slots: Option<[SlotRow; 2]>,
-    ) -> Result<(), VaultError> {
-        let added: Vec<RecordDigest> = put.iter().map(digest).collect();
-        let removed: BTreeSet<_> = remove.iter().copied().collect();
-        let mut records: Vec<RecordDigest> = self
-            .digests
-            .iter()
-            .filter(|(key, _)| !removed.contains(key))
-            .map(|((item_id, revision), sha256)| RecordDigest {
-                item_id: *item_id,
-                revision: *revision,
-                sha256: *sha256,
-            })
-            .collect();
-        records.extend(&added);
+    /// Wraps every record key under `keys`, leaving the content as it is.
+    pub(crate) fn rewrapped(&self, keys: &Keys) -> Result<Vec<RewrappedKey>, VaultError> {
+        let vault_id = &self.meta.vault_id;
+        let mut all = Vec::new();
+        for (item_id, revision) in self.digests.keys() {
+            let mut row = self.row(ItemId(*item_id), *revision)?;
+            if row.body.is_none() {
+                continue;
+            }
+            let record_key = self.keys.record_key(vault_id, &row)?;
+            let aad = record_aad(Part::RecordKey, vault_id, &row.id);
+            let key = wrap(&keys.item, &aad, &record_key)?;
+            if let Some(body) = &mut row.body {
+                body.key = key.clone();
+            }
+            all.push(RewrappedKey { digest: digest(&row), key });
+        }
+        Ok(all)
+    }
 
+    /// Every stored revision as the manifest lists it.
+    fn record_digests(&self) -> impl Iterator<Item = RecordDigest> {
+        self.digests.iter().map(|((item_id, revision), sha256)| RecordDigest {
+            item_id: *item_id,
+            revision: *revision,
+            sha256: *sha256,
+        })
+    }
+
+    /// Saves a change with its new manifest. In-memory state changes only if that succeeds.
+    pub(crate) fn commit(&mut self, edit: Edit) -> Result<(), VaultError> {
+        let Edit { put, remove, slots, rekey } = edit;
+        let (keys, rewrapped) = match rekey {
+            Some((keys, rewrapped)) => (keys, rewrapped),
+            None => (Arc::clone(&self.keys), vec![]),
+        };
+        let mut changed: Vec<RecordDigest> = put.iter().map(digest).collect();
+        let mut rewrap = Vec::with_capacity(rewrapped.len());
+        for RewrappedKey { digest, key } in rewrapped {
+            changed.push(digest);
+            rewrap.push((digest.item_id, digest.revision, key));
+        }
+
+        // Everything that is removed or replaced, so the rest carries over unchanged.
+        let mut outdated: BTreeSet<_> = remove.iter().copied().collect();
+        outdated.extend(changed.iter().map(|d| (d.item_id, d.revision)));
+        let mut records: Vec<RecordDigest> = self
+            .record_digests()
+            .filter(|d| !outdated.contains(&(d.item_id, d.revision)))
+            .collect();
+        records.extend(&changed);
+
+        let vault_id = self.meta.vault_id;
         let generation = self.meta.generation + 1;
-        let tag = manifest_tag(
-            &self.keys.manifest,
-            &self.meta.vault_id,
-            generation,
-            slots.as_ref().unwrap_or(&self.slots),
-            &records,
-        );
-        let meta = Meta { vault_id: self.meta.vault_id, generation, manifest_tag: tag };
-        let change = Change { meta, slots, put, remove, rewrap: vec![] };
+        let slots_now = slots.as_ref().unwrap_or(&self.slots);
+        let manifest_tag = manifest_tag(&keys.manifest, &vault_id, generation, slots_now, &records);
+        let meta = Meta { vault_id, generation, manifest_tag };
+        let change = Change { meta, slots, put, remove, rewrap };
         self.store.commit(&change)?;
 
         self.meta = change.meta;
+        self.keys = keys;
         if let Some(slots) = change.slots {
             self.slots = slots;
         }
-        for key in removed {
-            self.digests.remove(&key);
+        for key in &outdated {
+            self.digests.remove(key);
         }
-        self.digests.extend(added.iter().map(|r| ((r.item_id, r.revision), r.sha256)));
+        self.digests.extend(changed.iter().map(|d| ((d.item_id, d.revision), d.sha256)));
         Ok(())
     }
+}
+
+/// What one commit changes.
+#[derive(Default)]
+pub(crate) struct Edit {
+    pub(crate) put: Vec<RecordRow>,
+    pub(crate) remove: Vec<([u8; 16], u64)>,
+    pub(crate) slots: Option<[SlotRow; 2]>,
+    /// A new vault key, with every record key wrapped under it.
+    pub(crate) rekey: Option<(Arc<Keys>, Vec<RewrappedKey>)>,
+}
+
+/// A record key wrapped again, and the digest its row will then have.
+pub(crate) struct RewrappedKey {
+    digest: RecordDigest,
+    key: Sealed,
 }
 
 fn now() -> i64 {
@@ -786,10 +854,31 @@ impl Vault {
         let revision = self.items[&id].revision;
         let mut row = self.row(id, revision)?;
         row.id.revision += 1;
-        self.commit(vec![row], vec![], None)
+        self.commit(Edit { put: vec![row], ..Edit::default() })
+    }
+
+    pub fn keys_for_test(&self) -> KeysForTest {
+        KeysForTest(Arc::clone(&self.keys))
+    }
+
+    /// Whether these keys match the manifest, or open any record key, in the current file.
+    pub fn opens_with_for_test(&self, keys: &KeysForTest) -> bool {
+        let records: Vec<_> = self.record_digests().collect();
+        let meta = self.store.meta().unwrap();
+        let tag =
+            manifest_tag(&keys.0.manifest, &meta.vault_id, meta.generation, &self.slots, &records);
+        same(&tag, &meta.manifest_tag)
+            || self.digests.keys().any(|(item_id, revision)| {
+                let row = self.row(ItemId(*item_id), *revision).unwrap();
+                keys.0.record_key(&meta.vault_id, &row).is_ok()
+            })
     }
 
     pub fn fail_next_commit_for_test(&mut self) {
         self.store.fail_next_commit();
     }
 }
+
+/// The keys a vault had at some moment.
+#[cfg(feature = "test-hooks")]
+pub struct KeysForTest(Arc<Keys>);

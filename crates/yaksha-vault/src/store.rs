@@ -19,7 +19,7 @@ use crate::format::{
 };
 
 const APPLICATION_ID: u32 = 0x594B_5348;
-const USER_VERSION: u32 = 1;
+pub(crate) const USER_VERSION: u32 = 1;
 const BUSY_TIMEOUT: Duration = Duration::from_millis(1000);
 /// No value or row in a valid vault is this large, so SQLite refuses to load one that is.
 const SQLITE_LENGTH_LIMIT: i32 = 3 * 1024 * 1024;
@@ -165,7 +165,11 @@ impl Store {
 
     /// Opens a file for changes and takes the exclusive lock.
     pub fn open(path: &Path) -> Result<Self, StoreError> {
-        check_header(path)?;
+        Self::open_version(path, USER_VERSION)
+    }
+
+    pub(crate) fn open_version(path: &Path, version: u32) -> Result<Self, StoreError> {
+        check_header(path, version)?;
         let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         // With exclusive locking, the lock outlives this empty transaction.
         conn.execute_batch("BEGIN EXCLUSIVE; COMMIT")?;
@@ -175,7 +179,7 @@ impl Store {
 
     /// Opens a damaged file for salvage. Only `meta` and `slots` are known to be well formed.
     pub fn open_read_only(path: &Path) -> Result<Self, StoreError> {
-        check_header(path)?;
+        check_header(path, USER_VERSION)?;
         let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         check_tables(&conn)?;
         check_meta_and_slots(&conn)?;
@@ -341,11 +345,26 @@ impl Store {
         })
     }
 
+    #[cfg(feature = "test-hooks")]
+    pub(crate) fn mark_current(&self) -> Result<(), StoreError> {
+        Ok(self.conn.pragma_update(None, "user_version", USER_VERSION)?)
+    }
+
     /// Makes the next commit write everything, then fail as if the disk were full.
     #[cfg(feature = "test-hooks")]
     pub fn fail_next_commit(&mut self) {
         self.fail_next_commit = true;
     }
+}
+
+/// Copies a closed vault byte for byte to a new file, without opening it as a database.
+pub(crate) fn duplicate_file(from: &Path, to: &Path) -> Result<(), StoreError> {
+    check_header(from, USER_VERSION)?;
+    new_file(to, |to| {
+        let mut target = OpenOptions::new().write(true).open(to)?;
+        io::copy(&mut File::open(from)?, &mut target)?;
+        Ok(target.sync_all()?)
+    })
 }
 
 /// Claims the name, runs `fill`, and removes the file again if that fails.
@@ -366,7 +385,7 @@ pub(crate) fn remove_vault_file(path: &Path) {
 }
 
 /// Checks identity and version from the raw header, before SQLite touches the file.
-fn check_header(path: &Path) -> Result<(), StoreError> {
+pub(crate) fn check_header(path: &Path, expected: u32) -> Result<(), StoreError> {
     let mut header = [0; 100];
     match File::open(path)?.read_exact(&mut header) {
         Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Err(StoreError::NotAVault),
@@ -381,7 +400,7 @@ fn check_header(path: &Path) -> Result<(), StoreError> {
         return Err(StoreError::NewerVersion);
     }
     // Bytes 18 and 19 are 1 for a rollback journal and 2 for a write-ahead log.
-    if version != USER_VERSION || header[18..20] != [1, 1] {
+    if version != expected || header[18..20] != [1, 1] {
         return Err(StoreError::Malformed);
     }
     Ok(())
