@@ -29,6 +29,13 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features --release
+      - name: Full disk
+        if: runner.os == 'Linux'
+        run: |
+          mkdir "$RUNNER_TEMP/small"
+          sudo mount -t tmpfs -o size=2m,mode=777 tmpfs "$RUNNER_TEMP/small"
+          YAKSHA_SMALL_FS="$RUNNER_TEMP/small" \
+            cargo test --locked -p yaksha-vault --all-features --release --test crash -- --ignored
 
   supply-chain:
     runs-on: ubuntu-latest
@@ -49,3 +56,24 @@ jobs:
             echo "A test-only feature is enabled in a normal build." >&2
             exit 1
           fi
+
+  fuzz:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [open_vault, unpad, recovery_key]
+    env:
+      RUSTUP_TOOLCHAIN: nightly-2026-12-31
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: taiki-e/install-action@3e258e9f8bebcb4a8b78db183a4c155b8469827b # v2.91.15
+        with:
+          tool: cargo-fuzz
+      - run: |
+          mkdir -p "fuzz/corpus/${{ matrix.target }}"
+          cargo fuzz run "${{ matrix.target }}" "fuzz/corpus/${{ matrix.target }}" samples -- \
+            -max_total_time=60 -timeout=10 -rss_limit_mb=2048

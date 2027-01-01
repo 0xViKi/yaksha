@@ -1,0 +1,74 @@
+# Verification of the local vault
+
+This is the checklist from the [vault design](superpowers/specs/2027-01-01-local-vault-design.md#verification-checklist-for-v).
+V ticks an item after checking it, and links the evidence. Until every item passes, use invented
+data only.
+
+Passing shows that the code matches the design and resists these tests. It does not prove that the
+design has no flaw, and it is not an independent audit.
+
+**Automated** names the test that covers a check on every pull request, on Linux, Windows and macOS
+unless it says otherwise. Run them all with `cargo test --workspace --all-features --release`.
+
+## Algorithms and format
+
+| Done | Check | Automated | Date | Platform | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| [ ] | Wycheproof vectors for XChaCha20-Poly1305, HKDF and HMAC, and the RFC 9106 Argon2id vector. Pass: no unexpected results. | `vectors.rs` | | | |
+| [ ] | A Python decryptor written from the design, without reading the Rust code. Pass: it verifies the manifest and recovers every item in the three [sample vaults](../samples/README.md). | No, V writes it in `tools/verify-python/` | | | |
+| [ ] | Open the same vaults with the recovery key from Python. Pass: results match. | No | | | |
+| [ ] | 100,000 records, comparing all nonces. Pass: no repeats. | `nonces_do_not_repeat` | | | |
+
+## Tampering
+
+| Done | Check | Automated | Date | Platform | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| [ ] | Change one byte in every stored field, one at a time. Pass: each change is rejected. | `any_changed_field_is_caught` | | | |
+| [ ] | Swap records, swap summary with secret, and move a record between vaults. Pass: all rejected. | `tamper.rs` | | | |
+| [ ] | Delete a record, restore an old revision as current, and replace a slot with an older one. Pass: all rejected. | `tamper.rs`, `missing_record_is_caught` | | | |
+| [ ] | Open an older copy of the whole file. Pass: a warning on the device that saw the newer one. | `older_file_warns` | | | |
+| [ ] | Extreme password-hashing values. Pass: refused before memory is allocated. | `kdf_limits_refused`, `hostile_password_settings_refused_at_once` | | | |
+| [ ] | Fuzz the file reader for 24 hours. Pass: no crash, hang or unbounded memory use. | 60 seconds for each target, on Linux | | | |
+
+For the 24-hour run, on Linux or macOS with `cargo install cargo-fuzz` and a nightly toolchain:
+
+```text
+mkdir -p fuzz/corpus/open_vault
+cargo +nightly fuzz run open_vault fuzz/corpus/open_vault samples -- -max_total_time=86400 -timeout=10 -rss_limit_mb=2048
+```
+
+## Data safety
+
+| Done | Check | Automated | Date | Platform | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| [ ] | Kill the process at random during 1,000 saves. Pass: every reopened vault holds the last confirmed save or the complete new one. | `killed_saves_keep_the_last_confirmed_state` | | | |
+| [ ] | Fill the disk during a save and during a password change. Pass: the old state still opens. | `full_disk_keeps_the_old_state`, on Linux | | | |
+| [ ] | Restore a copy on another machine using only the file and recovery key. Pass: counts and contents match. | No, needs a second machine | | | |
+| [ ] | After the exposed-password process, try the old password slot and old vault key on the new file. Pass: neither opens it. | `full_replacement` | | | |
+
+Killing a process is not the same as cutting the power, which this checklist does not test.
+
+## Forensics
+
+Steps are in [scripts/forensics](../scripts/forensics/README.md).
+
+| Done | Check | Automated | Date | Platform | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| [ ] | Plant unique markers in titles, URLs, usernames, notes and passwords. Search the vault, journals, temporary folders and logs in UTF-8 and UTF-16. Pass: no hits. | `nothing_leaks_to_disk_or_logs` | | | |
+| [ ] | Dump process memory while unlocked. Record which markers appear. Unopened passwords should not. | No | | | |
+| [ ] | Dump memory after locking, 20 times, and search for markers and the test vault's keys. Pass: no hits; any hit is investigated and documented. | No | | | |
+| [ ] | Check swap, hibernation files and crash dumps on each platform. Record what remains as a known limit. | No | | | |
+
+## Runs by Claude
+
+These do not replace V's own checks.
+
+- 1 January 2027, Linux x86-64: `memory-lab` dumped at each of its three stops, in 20 processes. After
+  locking, no marker and none of the three vault keys were found. Before that, the unopened password
+  was never found.
+- 1 January 2027, Linux x86-64: 60 seconds of fuzzing for each target. An earlier run found a file that
+  made salvage loop forever. It is fixed, and `salvage_does_not_loop_on_rows_out_of_order` and the two
+  `repeated_*_pages_do_not_hang` tests keep it fixed.
+- 1 January 2027, Linux x86-64, 10,000 items: 1 ms to save, 24 ms to search, and about 0.2 seconds to open
+  with the smallest allowed password settings. `cargo run --release -p yaksha-vault --example timing`
+  repeats this.

@@ -865,6 +865,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "yaksha-samples"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "yaksha-crypto",
+ "yaksha-vault",
+ "zeroize",
+]
+
+[[package]]
 name = "yaksha-vault"
 version = "0.1.0"
 dependencies = [

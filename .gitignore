@@ -5,3 +5,4 @@ fuzz/corpus/
 .DS_Store
 *.yaksha
 !samples/*.yaksha
+lab/

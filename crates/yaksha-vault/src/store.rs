@@ -3,6 +3,7 @@
 //! Files are untrusted. Opening one checks its shape without loading large fields, and changes
 //! nothing. Whether the content is authentic is decided later, by the manifest.
 
+use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read};
 use std::path::Path;
@@ -23,6 +24,9 @@ pub(crate) const USER_VERSION: u32 = 1;
 const BUSY_TIMEOUT: Duration = Duration::from_millis(1000);
 /// No value or row in a valid vault is this large, so SQLite refuses to load one that is.
 const SQLITE_LENGTH_LIMIT: i32 = 3 * 1024 * 1024;
+
+/// Every record takes more bytes than this, even a permanently deleted one.
+const MIN_ROW: u64 = 16;
 
 const TABLES: [(&str, &str); 3] = [
     (
@@ -97,7 +101,9 @@ impl From<rusqlite::Error> for StoreError {
             ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked => Self::InUse,
             ErrorCode::DiskFull => Self::DiskFull,
             ErrorCode::NotADatabase => Self::NotAVault,
-            ErrorCode::DatabaseCorrupt | ErrorCode::TooBig => Self::Malformed,
+            ErrorCode::DatabaseCorrupt | ErrorCode::TooBig | ErrorCode::OperationInterrupted => {
+                Self::Malformed
+            }
             ErrorCode::ConstraintViolation => Self::Conflict,
             _ => Self::Database(failure.extended_code.get()),
         }
@@ -146,6 +152,7 @@ impl Store {
     ) -> Result<Self, StoreError> {
         new_file(path, |path| {
             let mut conn = connect(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+            lift_work_limit(&mut conn)?;
             conn.pragma_update(None, "application_id", APPLICATION_ID)?;
             conn.pragma_update(None, "user_version", USER_VERSION)?;
             let tx = conn.transaction_with_behavior(TransactionBehavior::Exclusive)?;
@@ -170,10 +177,11 @@ impl Store {
 
     pub(crate) fn open_version(path: &Path, version: u32) -> Result<Self, StoreError> {
         check_header(path, version)?;
-        let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        let mut conn = connect(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         // With exclusive locking, the lock outlives this empty transaction.
         conn.execute_batch("BEGIN EXCLUSIVE; COMMIT")?;
         check_shape(&conn)?;
+        lift_work_limit(&mut conn)?;
         Ok(Self::new(conn))
     }
 
@@ -213,7 +221,7 @@ impl Store {
     pub fn slots(&self) -> Result<[SlotRow; 2], StoreError> {
         let mut query = self.conn.prepare(
             "SELECT slot_type, memory_kib, passes, lanes, salt, check_value, nonce, \
-             wrapped_vault_key FROM slots ORDER BY slot_type",
+             wrapped_vault_key FROM slots ORDER BY slot_type LIMIT 3",
         )?;
         let slots = query
             .query_map([], |row| {
@@ -252,30 +260,64 @@ impl Store {
     }
 
     /// Visits what it can in a damaged file. A row that is not well formed is `None`.
+    ///
+    /// A broken or hostile file can list the same pages endlessly, so the work is limited by
+    /// the size of the file.
     pub fn for_each_readable(
         &self,
         mut f: impl FnMut(Option<RecordRow>),
     ) -> Result<(), StoreError> {
+        let size: u64 = self.conn.query_row(
+            "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size",
+            [],
+            |row| unsigned(row, 0),
+        )?;
+
+        // Read all row numbers first. Reading records in between can restart the list.
+        let mut ids = BTreeSet::new();
+        let mut complete = true;
+        {
+            let mut query = self.conn.prepare("SELECT rowid FROM records NOT INDEXED")?;
+            let mut rows = query.query([])?;
+            let mut steps = 0;
+            loop {
+                match rows.next() {
+                    Ok(Some(row)) if steps < size / MIN_ROW => {
+                        ids.insert(row.get::<_, i64>(0)?);
+                        steps += 1;
+                    }
+                    Ok(None) => break,
+                    _ => {
+                        complete = false;
+                        break;
+                    }
+                }
+            }
+        }
+
         let sql = format!(
-            "SELECT {RECORD_COLUMNS} FROM records NOT INDEXED \
-             WHERE rowid = ?1 AND ({})",
+            "SELECT {RECORD_COLUMNS} FROM records NOT INDEXED WHERE rowid = ?1 AND ({})",
             record_rule()
         );
         let mut one = self.conn.prepare(&sql)?;
-        let mut ids = self.conn.prepare("SELECT rowid FROM records NOT INDEXED")?;
-        let mut ids = ids.query([])?;
-        loop {
-            let id: i64 = match ids.next() {
-                Ok(Some(row)) => row.get(0)?,
-                Ok(None) => return Ok(()),
-                // The rest of the table cannot be reached. Report it as at least one loss.
-                Err(_) => {
-                    f(None);
-                    return Ok(());
-                }
-            };
-            f(one.query_row([id], read_record).ok());
+        let mut unread = size;
+        for id in ids {
+            let row = one.query_row([id], read_record).ok();
+            let length = row.as_ref().and_then(|r| r.body.as_ref()).map_or(0, |body| {
+                (body.summary.ciphertext.len() + body.secret.ciphertext.len()) as u64
+            });
+            if length > unread {
+                complete = false;
+                break;
+            }
+            unread -= length;
+            f(row);
         }
+        // What could not be reached counts as at least one loss.
+        if !complete {
+            f(None);
+        }
+        Ok(())
     }
 
     pub fn record(&self, item_id: &[u8; 16], revision: u64) -> Result<RecordRow, StoreError> {
@@ -336,6 +378,7 @@ impl Store {
     pub fn copy_to(&self, path: &Path) -> Result<(), StoreError> {
         new_file(path, |path| {
             let mut target = connect(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+            lift_work_limit(&mut target)?;
             match Backup::new(&self.conn, &mut target)?.step(-1)? {
                 StepResult::Done => {}
                 _ => return Err(StoreError::InUse),
@@ -406,8 +449,10 @@ pub(crate) fn check_header(path: &Path, expected: u32) -> Result<(), StoreError>
     Ok(())
 }
 
+/// Connects with a limit on work, because even the settings below make SQLite read the file.
 fn connect(path: &Path, flags: OpenFlags) -> Result<Connection, StoreError> {
-    let conn = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    let mut conn = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    limit_work(&mut conn, path)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
     conn.set_limit(Limit::SQLITE_LIMIT_LENGTH, SQLITE_LENGTH_LIMIT)?;
     conn.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0)?;
@@ -418,6 +463,7 @@ fn connect(path: &Path, flags: OpenFlags) -> Result<Connection, StoreError> {
     conn.execute_batch(
         "PRAGMA locking_mode = EXCLUSIVE;
          PRAGMA synchronous = EXTRA;
+         PRAGMA fullfsync = ON;
          PRAGMA secure_delete = ON;
          PRAGMA temp_store = MEMORY;
          PRAGMA cell_size_check = ON;
@@ -426,8 +472,35 @@ fn connect(path: &Path, flags: OpenFlags) -> Result<Connection, StoreError> {
     Ok(conn)
 }
 
+/// Stops SQLite when it has done far more work than a file of this size can need.
+///
+/// A hostile file can list the same pages over and over, even in the schema, which SQLite reads
+/// before anything here can check it.
+fn limit_work(conn: &mut Connection, path: &Path) -> Result<(), StoreError> {
+    const INTERVAL: i32 = 1000;
+    const STEPS_PER_ROW: u64 = 1000;
+    let rows = fs::metadata(path)?.len() / MIN_ROW;
+    let mut calls_left = 1000 + rows * STEPS_PER_ROW / INTERVAL as u64;
+    let stop = move || {
+        calls_left = calls_left.saturating_sub(1);
+        calls_left == 0
+    };
+    Ok(conn.progress_handler(INTERVAL, Some(stop))?)
+}
+
+fn lift_work_limit(conn: &mut Connection) -> Result<(), StoreError> {
+    Ok(conn.progress_handler(0, None::<fn() -> bool>)?)
+}
+
 fn check_shape(conn: &Connection) -> Result<(), StoreError> {
     check_tables(conn)?;
+    // This must come before reading any table in full. It visits each page once, while a
+    // hostile file can make an ordinary read repeat pages almost forever. It also matters for
+    // saving: a broken page structure could destroy good records.
+    let structure: String = conn.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))?;
+    if structure != "ok" {
+        return Err(StoreError::Malformed);
+    }
     check_meta_and_slots(conn)?;
     // `IS NOT TRUE` also catches a rule that is NULL.
     let bad: bool = conn.query_row(
@@ -438,16 +511,14 @@ fn check_shape(conn: &Connection) -> Result<(), StoreError> {
         [],
         |row| row.get(0),
     )?;
-    // Saving into a file with a broken page structure could destroy good records.
-    let structure: String = conn.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))?;
-    if bad || structure != "ok" { Err(StoreError::Malformed) } else { Ok(()) }
+    if bad { Err(StoreError::Malformed) } else { Ok(()) }
 }
 
 /// The tables must be exactly ours, so a file cannot bring its own triggers or views.
 fn check_tables(conn: &Connection) -> Result<(), StoreError> {
     let mut query = conn.prepare(
         "SELECT name, sql FROM sqlite_schema WHERE name <> 'sqlite_autoindex_records_1' \
-         OR type <> 'index' OR tbl_name <> 'records' OR sql IS NOT NULL",
+         OR type <> 'index' OR tbl_name <> 'records' OR sql IS NOT NULL LIMIT 4",
     )?;
     let found = query
         .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
@@ -480,7 +551,10 @@ fn check_meta_and_slots(conn: &Connection) -> Result<(), StoreError> {
     );
     for (table, rows, rule) in [("meta", 1, meta), ("slots", 2, slot)] {
         let (all, good): (i64, i64) = conn.query_row(
-            &format!("SELECT count(*), count(*) FILTER (WHERE {rule}) FROM {table}"),
+            &format!(
+                "SELECT count(*), count(*) FILTER (WHERE {rule}) \
+                 FROM (SELECT * FROM {table} LIMIT 3)"
+            ),
             [],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;

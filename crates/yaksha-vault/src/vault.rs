@@ -849,6 +849,15 @@ fn fold(text: &str) -> Zeroizing<String> {
 
 #[cfg(feature = "test-hooks")]
 impl Vault {
+    /// Opens without password hashing, so crash and fuzz tests can run many times.
+    pub fn open_with_recovery_key_for_test(
+        path: &Path,
+        recovery: &str,
+    ) -> Result<Self, VaultError> {
+        let recovery = RecoveryKey::parse(recovery)?;
+        Self::load(Store::open(path)?, |s, id| unlock_with_recovery(s, id, &recovery))
+    }
+
     /// Damages an item's secret part, under a correct manifest.
     pub fn corrupt_for_test(&mut self, id: ItemId) -> Result<(), VaultError> {
         let revision = self.items[&id].revision;
@@ -882,3 +891,35 @@ impl Vault {
 /// The keys a vault had at some moment.
 #[cfg(feature = "test-hooks")]
 pub struct KeysForTest(Arc<Keys>);
+
+#[cfg(feature = "test-hooks")]
+impl KeysForTest {
+    /// Each key's name and bytes, for searching memory.
+    pub fn expose(&self) -> [(&'static str, [u8; 32]); 3] {
+        let Keys { vault, item, manifest } = &*self.0;
+        [("vault", vault), ("item", item), ("manifest", manifest)]
+            .map(|(name, key)| (name, *key.expose_for_test()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    /// Catches a broken random generator, not every weakness.
+    #[test]
+    fn nonces_do_not_repeat() {
+        let keys = Keys::generate(&[1; 16]).unwrap();
+        let mut nonces = HashSet::new();
+        for revision in 1..=100_000 {
+            let id = RecordId { item_id: [2; 16], revision, kind: Kind::Item, state: State::Live };
+            let body = keys.seal_record(&[1; 16], id, b"{}", b"{}").unwrap().body.unwrap();
+            for sealed in [body.key, body.summary, body.secret] {
+                assert!(nonces.insert(sealed.nonce));
+            }
+        }
+        assert_eq!(nonces.len(), 300_000);
+    }
+}

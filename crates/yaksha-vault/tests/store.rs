@@ -289,3 +289,118 @@ fn errors_do_not_show_the_path() {
         assert!(!format!("{error} {error:?}").contains("SECRETNAME"));
     }
 }
+
+/// Runs `work` on another thread and fails if it takes too long.
+fn in_time<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || send.send(work()));
+    receive.recv_timeout(Duration::from_secs(20)).expect("finishes in time")
+}
+
+/// Found by fuzzing: rows out of order made salvage start over forever.
+#[test]
+fn salvage_does_not_loop_on_rows_out_of_order() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("x.yaksha");
+    fs::write(&path, include_bytes!("data/salvage-loop.bin")).unwrap();
+    assert!(matches!(open_error(&path), StoreError::Malformed));
+    let visits = in_time(move || {
+        let mut visits = 0;
+        Store::open_read_only(&path).unwrap().for_each_readable(|_| visits += 1).unwrap();
+        visits
+    });
+    assert!(visits < 100, "{visits}");
+}
+
+const PAGE: usize = 4096;
+const CHILDREN: usize = 300;
+
+/// An interior table page that lists `first` once and `child` 300 times.
+fn repeating_page(header: usize, first: usize, child: usize) -> Vec<u8> {
+    let mut page = vec![0; PAGE];
+    page[header] = 5;
+    page[header + 3..header + 5].copy_from_slice(&(CHILDREN as u16).to_be_bytes());
+    let start = PAGE - CHILDREN * 5;
+    page[header + 5..header + 7].copy_from_slice(&(start as u16).to_be_bytes());
+    page[header + 8..header + 12].copy_from_slice(&(child as u32).to_be_bytes());
+    for cell in 0..CHILDREN {
+        let (at, pointer) = (start + cell * 5, header + 12 + cell * 2);
+        let target = if cell == 0 { first } else { child };
+        page[pointer..pointer + 2].copy_from_slice(&(at as u16).to_be_bytes());
+        page[at..at + 4].copy_from_slice(&(target as u32).to_be_bytes());
+        page[at + 4] = 1;
+    }
+    page
+}
+
+/// Appends three levels above `leaf` and returns the number of the top page.
+fn repeat_leaf(bytes: &mut Vec<u8>, leaf: Vec<u8>) -> usize {
+    bytes.extend(leaf);
+    for _ in 0..3 {
+        let child = bytes.len() / PAGE;
+        bytes.extend(repeating_page(0, child, child));
+    }
+    bytes.len() / PAGE
+}
+
+fn refused_in_time(path: PathBuf, mut bytes: Vec<u8>) {
+    let pages = (bytes.len() / PAGE) as u32;
+    bytes[28..32].copy_from_slice(&pages.to_be_bytes());
+    fs::write(&path, &bytes).unwrap();
+    in_time(move || {
+        assert!(matches!(open_error(&path), StoreError::Malformed));
+        if let Ok(store) = Store::open_read_only(&path) {
+            let mut visits = 0;
+            store.for_each_readable(|_| visits += 1).unwrap();
+            assert!(visits < 10_000, "{visits}");
+        }
+    });
+}
+
+/// A small file can list the same pages again and again, for billions of rows.
+#[test]
+fn repeated_table_pages_do_not_hang() {
+    for table in ["records", "slots", "meta"] {
+        let f = fixture();
+        let root: u32 = Connection::open(&f.path)
+            .unwrap()
+            .query_row("SELECT rootpage FROM sqlite_schema WHERE name = ?1", [table], |r| r.get(0))
+            .unwrap();
+        let root = (root as usize - 1) * PAGE..root as usize * PAGE;
+        let mut bytes = fs::read(&f.path).unwrap();
+        let leaf = bytes[root.clone()].to_vec();
+        let top = repeat_leaf(&mut bytes, leaf);
+        bytes[root].copy_from_slice(&repeating_page(0, top, top));
+        refused_in_time(f.path.clone(), bytes);
+    }
+}
+
+/// The same in the list of tables, which SQLite reads before anything can be checked.
+#[test]
+fn repeated_schema_pages_do_not_hang() {
+    let f = fixture();
+    let mut bytes = fs::read(&f.path).unwrap();
+    // The schema leaf sits behind the 100-byte file header. Move it to a page of its own.
+    let mut whole = bytes[..PAGE].to_vec();
+    whole.copy_within(100..1000, 0);
+    let cells = u16::from_be_bytes([whole[3], whole[4]]) as usize;
+    assert_eq!(cells, 4);
+    // Then a second leaf with only the row for the automatic index, which may repeat.
+    let index_cell = (0..cells)
+        .map(|c| [whole[8 + c * 2], whole[9 + c * 2]])
+        .find(|at| {
+            let at = u16::from_be_bytes(*at) as usize;
+            whole[at..at + 20].windows(5).any(|w| w == b"index")
+        })
+        .unwrap();
+    let mut only_index = whole.clone();
+    only_index[3..5].copy_from_slice(&1u16.to_be_bytes());
+    only_index[8..10].copy_from_slice(&index_cell);
+
+    bytes.extend(whole);
+    let first = bytes.len() / PAGE;
+    let top = repeat_leaf(&mut bytes, only_index);
+    let root = repeating_page(100, first, top);
+    bytes[100..PAGE].copy_from_slice(&root[100..]);
+    refused_in_time(f.path.clone(), bytes);
+}

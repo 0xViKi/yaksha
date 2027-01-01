@@ -1,0 +1,446 @@
+{
+  "basic.yaksha": {
+    "content": {
+      "deleted": [],
+      "generation": 7,
+      "items": [
+        {
+          "current_revision": 2,
+          "item_id": "02c099da505184172d2599c6a4624a8a",
+          "revisions": [
+            {
+              "revision": 1,
+              "secret": {
+                "fields": [
+                  {
+                    "concealed": false,
+                    "name": "Colour",
+                    "value": "violet"
+                  }
+                ],
+                "notes": "",
+                "schema": 1
+              },
+              "summary": {
+                "created": 1798761600,
+                "modified": 1798761600,
+                "schema": 1,
+                "title": "",
+                "trashed": null,
+                "type": "custom",
+                "urls": [],
+                "username": ""
+              }
+            },
+            {
+              "revision": 2,
+              "secret": {
+                "fields": [
+                  {
+                    "concealed": false,
+                    "name": "Colour",
+                    "value": "violet"
+                  }
+                ],
+                "notes": "",
+                "schema": 1
+              },
+              "summary": {
+                "created": 1798761600,
+                "future_field": {
+                  "kept": [
+                    1,
+                    true,
+                    null
+                  ]
+                },
+                "modified": 1798761600,
+                "schema": 1,
+                "title": "",
+                "trashed": null,
+                "type": "custom",
+                "urls": [],
+                "username": ""
+              }
+            }
+          ],
+          "state": "live"
+        },
+        {
+          "current_revision": 1,
+          "item_id": "5a7ab2644ff9fa2d200e42d6a9800f61",
+          "revisions": [
+            {
+              "revision": 1,
+              "secret": {
+                "fields": [],
+                "notes": "Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. Long note. ",
+                "schema": 1
+              },
+              "summary": {
+                "created": 1798761600,
+                "modified": 1798761600,
+                "schema": 1,
+                "title": "Test data: note",
+                "trashed": null,
+                "type": "note",
+                "urls": [],
+                "username": ""
+              }
+            }
+          ],
+          "state": "live"
+        },
+        {
+          "current_revision": 1,
+          "item_id": "82942ef5ec1b014cb93b1ffab94e9d09",
+          "revisions": [
+            {
+              "revision": 1,
+              "secret": {
+                "fields": [
+                  {
+                    "concealed": true,
+                    "name": "password",
+                    "value": "pässwörd \"quoted\" \\ 🔑"
+                  }
+                ],
+                "notes": "Line one\nLine two\ttabbed",
+                "schema": 1
+              },
+              "summary": {
+                "created": 1798761600,
+                "modified": 1798761600,
+                "schema": 1,
+                "title": "Test data: Example shop 🛒",
+                "trashed": null,
+                "type": "login",
+                "urls": [
+                  "https://shop.example.test/login",
+                  "https://example.test"
+                ],
+                "username": "robin@example.test"
+              }
+            }
+          ],
+          "state": "live"
+        },
+        {
+          "current_revision": 1,
+          "item_id": "93867aa575ce6a63aa924b5ec2434dab",
+          "revisions": [
+            {
+              "revision": 1,
+              "secret": {
+                "fields": [
+                  {
+                    "concealed": true,
+                    "name": "key",
+                    "value": "not-a-real-key-0001"
+                  },
+                  {
+                    "concealed": false,
+                    "name": "scope",
+                    "value": "read"
+                  }
+                ],
+                "notes": "",
+                "schema": 1
+              },
+              "summary": {
+                "created": 1798761600,
+                "modified": 1798761600,
+                "schema": 1,
+                "title": "Test data: API key",
+                "trashed": null,
+                "type": "api_key",
+                "urls": [
+                  "https://api.example.test"
+                ],
+                "username": "ci-robot"
+              }
+            }
+          ],
+          "state": "live"
+        }
+      ],
+      "organiser": {
+        "favourites": [
+          "82942ef5ec1b014cb93b1ffab94e9d09"
+        ],
+        "folders": [
+          {
+            "id": "b2203dd30ff818b476758bf26c59d081",
+            "name": "Home",
+            "parent": null
+          },
+          {
+            "id": "609b0a9892f8a009799cad82130a3b7e",
+            "name": "Shops",
+            "parent": "b2203dd30ff818b476758bf26c59d081"
+          }
+        ],
+        "history_limit": 50,
+        "placement": {
+          "82942ef5ec1b014cb93b1ffab94e9d09": "609b0a9892f8a009799cad82130a3b7e"
+        },
+        "schema": 1,
+        "tags": {
+          "5a7ab2644ff9fa2d200e42d6a9800f61": [
+            "test",
+            "données"
+          ]
+        }
+      },
+      "vault_id": "d209e8be53187d0e68c2370cf9ade128"
+    },
+    "password": "test data café 1",
+    "recovery_key": "JD3N-62NS-H0JK-EPHC-ZWSN-VP87-MRXD-Y7F1-SEHP-QPR3-2STR-FQ72-DCRK-42E4"
+  },
+  "history.yaksha": {
+    "content": {
+      "deleted": [
+        {
+          "item_id": "f9d3b7d1cf78abd34296a01a53cf951a",
+          "revision": 3
+        }
+      ],
+      "generation": 10,
+      "items": [
+        {
+          "current_revision": 4,
+          "item_id": "e54dc4ba1c4e8827642115e75810d498",
+          "revisions": [
+            {
+              "revision": 1,
+              "secret": {
+                "fields": [
+                  {
+                    "concealed": true,
+                    "name": "password",
+                    "value": "old-password-1"
+                  }
+                ],
+                "notes": "",
+                "schema": 1
+              },
+              "summary": {
+                "created": 1798761600,
+                "modified": 1798761601,
+                "schema": 1,
+                "title": "Test data: v1",
+                "trashed": null,
+                "type": "login",
+                "urls": [],
+                "username": "sam"
+              }
+            },
+            {
+              "revision": 2,
+              "secret": {
+                "fields": [
+                  {
+                    "concealed": true,
+                    "name": "password",
+                    "value": "old-password-2"
+                  }
+                ],
+                "notes": "",
+                "schema": 1
+              },
+              "summary": {
+                "created": 1798761600,
+                "modified": 1798761602,
+                "schema": 1,
+                "title": "Test data: v2",
+                "trashed": null,
+                "type": "login",
+                "urls": [],
+                "username": "sam"
+              }
+            },
+            {
+              "revision": 3,
+              "secret": {
+                "fields": [
+                  {
+                    "concealed": true,
+                    "name": "password",
+                    "value": "old-password-3"
+                  }
+                ],
+                "notes": "",
+                "schema": 1
+              },
+              "summary": {
+                "created": 1798761600,
+                "modified": 1798761603,
+                "schema": 1,
+                "title": "Test data: v3",
+                "trashed": null,
+                "type": "login",
+                "urls": [],
+                "username": "sam"
+              }
+            },
+            {
+              "revision": 4,
+              "secret": {
+                "fields": [
+                  {
+                    "concealed": true,
+                    "name": "password",
+                    "value": "old-password-1"
+                  }
+                ],
+                "notes": "",
+                "schema": 1
+              },
+              "summary": {
+                "created": 1798761600,
+                "modified": 1798798213,
+                "schema": 1,
+                "title": "Test data: v1",
+                "trashed": null,
+                "type": "login",
+                "urls": [],
+                "username": "sam"
+              }
+            }
+          ],
+          "state": "live"
+        },
+        {
+          "current_revision": 2,
+          "item_id": "045b452f707a07ecf01bff65ff8a8baf",
+          "revisions": [
+            {
+              "revision": 1,
+              "secret": {
+                "fields": [],
+                "notes": "Still readable",
+                "schema": 1
+              },
+              "summary": {
+                "created": 1798761600,
+                "modified": 1798761600,
+                "schema": 1,
+                "title": "Test data: in Trash",
+                "trashed": null,
+                "type": "note",
+                "urls": [],
+                "username": ""
+              }
+            },
+            {
+              "revision": 2,
+              "secret": {
+                "fields": [],
+                "notes": "Still readable",
+                "schema": 1
+              },
+              "summary": {
+                "created": 1798761600,
+                "modified": 1798761600,
+                "schema": 1,
+                "title": "Test data: in Trash",
+                "trashed": 1798798213,
+                "type": "note",
+                "urls": [],
+                "username": ""
+              }
+            }
+          ],
+          "state": "trash"
+        }
+      ],
+      "organiser": {
+        "favourites": [],
+        "folders": [],
+        "history_limit": 50,
+        "placement": {},
+        "schema": 1,
+        "tags": {}
+      },
+      "vault_id": "6962b39095876d85bf30feb50646ccf0"
+    },
+    "password": "test data: paper moth 2",
+    "recovery_key": "HRB0-RV89-Z74A-BJ1K-DYYK-4EFQ-N7G4-3964-XGPD-TNZV-N8BR-KT4P-9TSJ-QRVA"
+  },
+  "replaced.yaksha": {
+    "content": {
+      "deleted": [],
+      "generation": 4,
+      "items": [
+        {
+          "current_revision": 2,
+          "item_id": "27cd60b1c9429f9d2f4e007f22e35c86",
+          "revisions": [
+            {
+              "revision": 1,
+              "secret": {
+                "fields": [
+                  {
+                    "concealed": true,
+                    "name": "password",
+                    "value": "survives-the-change"
+                  }
+                ],
+                "notes": "",
+                "schema": 1
+              },
+              "summary": {
+                "created": 1798761600,
+                "modified": 1798761600,
+                "schema": 1,
+                "title": "Test data: kept",
+                "trashed": null,
+                "type": "login",
+                "urls": [],
+                "username": "kim"
+              }
+            },
+            {
+              "revision": 2,
+              "secret": {
+                "fields": [
+                  {
+                    "concealed": true,
+                    "name": "password",
+                    "value": "survives-the-change"
+                  }
+                ],
+                "notes": "",
+                "schema": 1
+              },
+              "summary": {
+                "created": 1798761600,
+                "modified": 1798761600,
+                "schema": 1,
+                "title": "Test data: kept, edited",
+                "trashed": null,
+                "type": "login",
+                "urls": [],
+                "username": "kim"
+              }
+            }
+          ],
+          "state": "live"
+        }
+      ],
+      "organiser": {
+        "favourites": [],
+        "folders": [],
+        "history_limit": 50,
+        "placement": {},
+        "schema": 1,
+        "tags": {}
+      },
+      "vault_id": "dd82b625b3ee90dfb2516f27bcf4ac94"
+    },
+    "old_password": "test data: exposed 3",
+    "old_recovery_key": "ABZC-B8HF-79DH-BASP-TK1P-31A2-0XSK-ERSF-4C8R-ZAE3-3CED-A52T-R3SM-46ZJ",
+    "password": "test data: glass otter 3",
+    "recovery_key": "Q22E-HTFK-K0YA-X3J6-J4CB-A073-AFZE-XVPZ-E866-RK4Z-0NH9-BTRW-JZGH-0K2Y"
+  }
+}

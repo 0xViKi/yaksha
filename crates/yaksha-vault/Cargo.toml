@@ -26,5 +26,9 @@ zeroize.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 
+[[example]]
+name = "memory-lab"
+required-features = ["test-hooks"]
+
 [lints]
 workspace = true

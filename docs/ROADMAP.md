@@ -4,7 +4,7 @@ Each piece gets its own design, build plan and tests before the next one starts.
 
 | Order | Piece | Finished when |
 | --- | --- | --- |
-| 1 | **Local vault** (planned) | The verification checklist passes on Windows, macOS and Linux |
+| 1 | **Local vault** (built, waiting for [verification](VERIFICATION.md)) | The verification checklist passes on Windows, macOS and Linux |
 | 2 | Desktop app | Someone in the family can create, use, lock and recover a vault without help |
 | 3 | Browser extension | Filling works only on matching sites, always through the desktop app |
 | 4 | Self-hosted sync | Offline edits on two devices merge without losing anything |
