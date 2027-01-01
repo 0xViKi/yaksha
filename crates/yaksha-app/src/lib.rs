@@ -27,7 +27,7 @@ pub use error::{AppError, Code};
 pub use generator::{Generated, GeneratorOptions, Group, LetterCase, Strength, generate, strength};
 pub use history::{Change, ChangeView, Changes, Now, PastItem, SnapshotView};
 pub use keys::{GroupCheck, KeyCheck, KeyPurpose, PendingKey};
-pub use places::{Place, SetupPlaces, SheetRisk};
+pub use places::{LookJob, Looked, Place, SetupPlaces, SheetRisk};
 pub use send::{CheckJob, CheckView, Found, PlaceCheck, PlaceProblem, SendJob, Sent};
 pub use settings::{
     Accent, Buttons, HistoryNotice, HubList, Layout, LogoStyle, Panels, PlaceWarning, Preferences,

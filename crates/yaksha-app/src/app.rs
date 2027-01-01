@@ -15,7 +15,7 @@ use crate::backup::{BackupStatus, Trouble, remove_leftovers};
 use crate::health::HealthCache;
 use crate::history::Waiting;
 use crate::keys::{self, KeyCheck, KeyPurpose, PendingKey};
-use crate::places::{Picked, check_folder};
+use crate::places::{Looked, Picked, check_folder};
 use crate::seen::SeenFiles;
 use crate::send::PlaceProblem;
 use crate::settings::{
@@ -112,6 +112,8 @@ pub struct App {
     pub(crate) trouble: Option<Trouble>,
     pub(crate) picked_backup: Option<PathBuf>,
     /// What went wrong with a place, and when.
+    /// What the places looked like, or `None` to look at once.
+    pub(crate) looked: Option<Looked>,
     pub(crate) place_trouble: BTreeMap<PathBuf, (PlaceProblem, i64)>,
     pub(crate) waiting: Option<Waiting>,
     /// A job for the places is running.
@@ -145,6 +147,7 @@ impl App {
             seen: SeenFiles::load(dirs.data.join("seen.json")),
             dirs,
             trouble: None,
+            looked: None,
             place_trouble: BTreeMap::new(),
             waiting: None,
             sending: false,
@@ -302,6 +305,7 @@ impl App {
             self.change(|vault| vault.commit_replacement(new, &typed))?;
             // Somebody may know the old password, which opens the old copies.
             self.replace_all_copies(now());
+            self.use_relocked_history();
             return self.save_settings();
         }
         // The user has written the key down by now. A drive that is gone must not cost that work.
@@ -316,6 +320,7 @@ impl App {
                 if let Some(folder) = backups.flatten()
                     && !self.place_folders().contains(&folder)
                 {
+                    self.look_now(&folder);
                     self.settings.places.push(folder);
                 }
                 self.setup = Picked::default();
@@ -327,7 +332,9 @@ impl App {
                 let path = self.selected()?.path.clone();
                 let older = recovery.older_than_seen(&self.seen.at(&path));
                 let vault = recovery.finish(&typed)?;
-                self.opened(vault, older)
+                self.opened(vault, older)?;
+                self.use_relocked_history();
+                Ok(())
             }
             State::Locked | State::Open(_) => Err(no_key()),
         }

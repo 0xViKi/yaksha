@@ -217,6 +217,24 @@ class App {
     }
   }
 
+  /** Types a path into the system's file picker, whose window has this title. */
+  async answer(title, path) {
+    const xdotool = async (...args) => (await run("xdotool", args, { env: this.env })).stdout.trim();
+    const id = (await xdotool("search", "--sync", "--onlyvisible", "--name", title)).split("\n")[0];
+    await xdotool("windowfocus", "--sync", id);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    if (path) {
+      // The first stroke opens the field for the path, which can miss the ones right after it.
+      await xdotool("type", "/");
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await xdotool("key", "ctrl+a");
+      await xdotool("type", "--delay", "15", path);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    await xdotool("key", path ? "Return" : "Escape");
+    await this.wait(async () => !(await xdotool("search", "--onlyvisible", "--name", title).catch(() => "")), 5000, `the picker is still open: ${title}`);
+  }
+
   /** What a desktop sends when the user locks the screen. */
   lockScreen() {
     return run("dbus-send", [

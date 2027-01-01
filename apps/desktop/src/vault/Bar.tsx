@@ -8,7 +8,7 @@ import { WindowButtons } from "../frame";
 import { Button, Fuse, Panel } from "../ui";
 import { CopyButtons } from "./actions";
 
-type Clock = { locks_in: number | null; backup_problem: string | null };
+type Clock = { locks_in: number | null };
 
 /** Seconds before locking at which the warning appears and the light starts to drain. */
 const WARN_AT = 30;
@@ -17,20 +17,18 @@ const STEPS = 5;
 
 /** The state of the vault, the way to everything, and the window's own buttons. */
 export function Bar(
-  { item, ask, create, lock, unsaved, shownProblem, refresh }: {
+  { item, ask, create, lock, unsaved }: {
     /** The open item, for the copy buttons. */
     item: Row | undefined;
     ask: () => void;
     create: () => void;
     lock: () => void;
     unsaved: boolean;
-    shownProblem: string | null;
-    refresh: () => Promise<void>;
   },
 ) {
   return (
     <Panel as="header" className="bar" inside="bar-inside" data-tauri-drag-region>
-      <LockClock refresh={refresh} unsaved={unsaved} shownProblem={shownProblem} />
+      <LockClock unsaved={unsaved} />
       <button type="button" className="ask" title="Ctrl+K" onClick={ask}>
         <Search size={19} aria-hidden /><span>Find or do anything</span><kbd aria-hidden>Ctrl K</kbd>
       </button>
@@ -44,18 +42,12 @@ export function Bar(
 }
 
 /** Its own component, so that the rest is not drawn again every second. */
-function LockClock(
-  { refresh, unsaved, shownProblem }: { refresh: () => Promise<void>; unsaved: boolean; shownProblem: string | null },
-) {
+function LockClock({ unsaved }: { unsaved: boolean }) {
   const [clock, setClock] = useState<Clock | null>(null);
   useEffect(() => {
     const stop = listen<Clock>("clock", (event) => setClock(event.payload));
     return () => void stop.then((stop) => stop());
   }, []);
-  const problem = clock?.backup_problem;
-  useEffect(() => {
-    if (problem !== undefined && problem !== shownProblem) void refresh();
-  }, [problem, shownProblem, refresh]);
 
   const left = clock?.locks_in;
   const soon = typeof left === "number" && left <= WARN_AT;

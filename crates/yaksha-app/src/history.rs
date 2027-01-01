@@ -12,7 +12,7 @@ use yaksha_vault::format::{Kind as RecordKind, State};
 use yaksha_vault::{ItemId, SnapshotKeys, VaultError};
 use zeroize::Zeroizing;
 
-use crate::app::{App, file_stem};
+use crate::app::{App, file_stem, now};
 use crate::backup::{BackupKind, Trouble, copies_in, expired, expired_copies};
 use crate::items::parse_id;
 use crate::send::{CheckJob, newest, set_aside, went_back};
@@ -249,7 +249,7 @@ impl App {
                 let back =
                     |history: &History| known.as_ref().is_some_and(|k| went_back(history, k));
                 // The app's files were put back to an older state. A place can have the rest.
-                for folder in &self.settings.places {
+                for folder in &self.places_there()[1..] {
                     if !back(&history) {
                         break;
                     }
@@ -298,7 +298,7 @@ impl App {
     /// that waits. Returns whether one was found.
     fn copy_from_a_place(&self, path: &Path, keys: &SnapshotKeys) -> Result<bool, AppError> {
         let waiting = relocked(path);
-        for folder in &self.settings.places {
+        for folder in &self.places_there()[1..] {
             let Ok(there) = History::open(&folder.join(file_name(path))) else {
                 continue;
             };
@@ -354,6 +354,14 @@ impl App {
         remove_vault_file(&next);
         let change = Rewrite { keys: &old, new_keys: Some(&new), forget: &BTreeSet::new() };
         let _ = History::open(&path).and_then(|history| history.rewrite(&next, &change));
+    }
+
+    /// The vault has its new keys, so the history that opens with the old ones goes at once.
+    pub(crate) fn use_relocked_history(&mut self) {
+        if self.history_path().is_some() {
+            // If this fails, the next snapshot does it, and the status says why.
+            let _ = self.take(Kind::Automatic, None, now());
+        }
     }
 
     /// Makes every place get new full copies, and give up the ones it has.

@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { ArrowLeft, Dices, HardDrive, House, Layers, Lock, Plus, Settings as SettingsIcon, Star, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -10,6 +11,7 @@ import { useWindowSize } from "../frame";
 import { asError, call, changePreferences } from "../ipc";
 import { Button, Confirm, Dialog, IconButton, Panel, useCopy, useToast } from "../ui";
 import { type Actions, burnOf, ItemActions, PARTS } from "./actions";
+import { Backups } from "./Backups";
 import { Bar } from "./Bar";
 import { type Command, CommandBar } from "./CommandBar";
 import { Detail } from "./Detail";
@@ -22,7 +24,7 @@ import { Rail, type Stop } from "./Rail";
 import { type Section, Settings } from "./Settings";
 import { sameView } from "./types";
 
-type Shown = { kind: "item"; id: string | null } | { kind: "edit"; id: string | null } | { kind: "settings" };
+type Shown = { kind: "item"; id: string | null } | { kind: "edit"; id: string | null } | { kind: "settings" } | { kind: "backups" };
 /** The hub has a first page of its own. */
 type Place = View | { kind: "home" };
 
@@ -70,6 +72,13 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
     };
     // `view` is a new object each time only if the place changed.
   }, [place, home, text, changes, counted, toast]);
+
+  // Snapshots are taken and sent beside the page.
+  useEffect(() => {
+    const stop = listen("backups", () => void refresh());
+    void stop.then(refresh);
+    return () => void stop.then((stop) => stop());
+  }, [refresh]);
 
   /** After a save: reads the lists and the open item again. */
   const changed = useCallback(() => setChanges((n) => n + 1), []);
@@ -123,13 +132,13 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
     switch (stop) {
       case "places": return setPlaces(!places);
       case "generator": return setOverlay("generator");
-      case "backups": return settings("backups");
-      case "settings": return shown.kind === "settings" && section !== "backups" ? show({ kind: "item", id: null }) : settings("look");
+      case "backups": return show({ kind: "backups" });
+      case "settings": return shown.kind === "settings" ? show({ kind: "item", id: null }) : settings("look");
       default: return choose({ kind: stop });
     }
   };
-  const here: Stop | null = shown.kind === "settings"
-    ? (section === "backups" ? "backups" : "settings")
+  const here: Stop | null = shown.kind === "settings" || shown.kind === "backups"
+    ? shown.kind
     : place.kind === "home" || place.kind === "all" || place.kind === "favourites" || place.kind === "trash"
     ? place.kind
     : ["folder", "tag", "type"].includes(place.kind)
@@ -183,7 +192,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
     const acts: Record<string, () => void> = event.shiftKey ? { u: () => copyPart("website") } : {
       k: () => setOverlay("commands"),
       f: () => {
-        if (home || shown.kind === "settings") choose(ALL);
+        if (home || shown.kind === "settings" || shown.kind === "backups") choose(ALL);
         requestAnimationFrame(() => requestAnimationFrame(() => filter.current?.focus()));
       },
       n: () => show({ kind: "edit", id: null }),
@@ -213,16 +222,17 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
       <div className={`vault ${arriving ? "arriving" : ""}`}>
         {arriving && <i className="ring" aria-hidden />}
         <Rail current={here} home={layout === "hub"} placesOpen={places} go={go} alarm={!!status.backup.problem} />
-        <Bar item={openItem} ask={() => setOverlay("commands")} create={create} lock={lock} unsaved={unsaved}
-          shownProblem={status.backup.problem} refresh={refresh} />
+        <Bar item={openItem} ask={() => setOverlay("commands")} create={create} lock={lock} unsaved={unsaved} />
         <div className="body">
           {places && <Places browse={browse} view={place.kind === "home" ? null : place} choose={choose} changed={changed} close={() => setPlaces(false)} />}
           {shown.kind === "settings" ? (
             <Settings status={status} refresh={refresh} section={section} setSection={setSection} />
+          ) : shown.kind === "backups" ? (
+            <Backups status={status} refresh={refresh} changed={changed} />
           ) : (
             <main className={`work ${home ? "home" : mode} ${inItem ? "in-item" : ""} ${shown.kind === "edit" ? "editing" : ""} set`}>
               {empty && !inItem ? <Welcome create={create} /> : home
-                ? browse && <Hub browse={browse} status={status} health={health} used={used} choose={choose} openBackups={() => settings("backups")} refresh={refresh} />
+                ? browse && <Hub browse={browse} status={status} health={health} used={used} choose={choose} openBackups={() => go("backups")} refresh={refresh} />
                 : (
                   <Items browse={browse} view={view} mode={mode} text={text} setText={setText} filterRef={filter}
                     selected={shown.id} hubList={layout === "hub" ? {

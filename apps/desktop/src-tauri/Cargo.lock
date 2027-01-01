@@ -4849,6 +4849,7 @@ dependencies = [
  "thiserror 2.0.30",
  "time",
  "yaksha-crypto",
+ "yaksha-history",
  "yaksha-vault",
  "zeroize",
  "zxcvbn",
@@ -4876,6 +4877,7 @@ version = "0.1.0"
 dependencies = [
  "arboard",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -4885,6 +4887,17 @@ dependencies = [
  "yaksha-crypto",
  "yaksha-screen",
  "zeroize",
+]
+
+[[package]]
+name = "yaksha-history"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "sha2",
+ "thiserror 2.0.30",
+ "yaksha-crypto",
+ "yaksha-vault",
 ]
 
 [[package]]

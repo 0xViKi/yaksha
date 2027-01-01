@@ -172,6 +172,30 @@ fn places_get_everything_and_catch_up() {
     assert_eq!(code(app.remove_place(0)), Code::Invalid, "the own folder stays");
 }
 
+/// The window asks beside the app, because a network drive may take minutes to answer.
+#[test]
+fn a_place_that_does_not_answer_holds_nothing_up() {
+    let (_home, mut app, drive, _) = with_drive();
+    app.looked(Default::default());
+    app.save(&login("Museum")).unwrap();
+    app.take_snapshot("", at(10)).unwrap();
+    tick(&mut app, at(10));
+    assert_eq!(place(&app, 1).problem, Some(PlaceProblem::Away), "nobody has looked yet");
+    assert!(!place(&app, 1).complete);
+    let looked = app.look_job().run();
+    app.looked(looked);
+    tick(&mut app, at(11));
+    assert!(place(&app, 1).complete && place(&app, 1).same_disk);
+    unplug(&drive);
+    let looked = app.look_job().run();
+    app.looked(looked);
+    assert_eq!(place(&app, 1).problem, Some(PlaceProblem::Away));
+    let other = drive.with_file_name("other");
+    fs::create_dir(&other).unwrap();
+    app.add_place(other).unwrap();
+    assert_eq!(place(&app, 2).problem, None, "the user just chose it");
+}
+
 #[test]
 fn a_place_that_is_behind_for_two_weeks_is_mentioned() {
     let (_home, app, drive, _) = with_drive();
@@ -421,7 +445,7 @@ fn the_history_survives_a_forgotten_password_and_a_routine_change() {
     app.recover(&key, "a third made up phrase").unwrap();
     let new = app.pending_key().unwrap().key.to_string();
     app.confirm_key(&new).unwrap();
-    app.take_snapshot("", at(20)).unwrap();
+    app.lock(LockReason::User);
     assert_eq!(app.snapshots().unwrap().len(), 3);
     assert_eq!(app.status().backup.notice, None);
     app.test_backup(&old, "a third made up phrase", false).unwrap();

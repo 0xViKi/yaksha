@@ -4,7 +4,7 @@ import type { Browse } from "../bindings/Browse";
 import type { Health } from "../bindings/Health";
 import type { Status } from "../bindings/Status";
 import type { View } from "../bindings/View";
-import { ago, count } from "../format";
+import { ago } from "../format";
 import { call } from "../ipc";
 import { Button, Panel, useAction, useToast } from "../ui";
 import { CopyButtons, OpenButton } from "./actions";
@@ -103,23 +103,23 @@ function BackupPanel({ status: { backup, preferences }, openBackups, refresh }: 
           ? <ShieldCheck className="good" size={22} aria-hidden />
           : <HardDrive size={22} aria-hidden />}
         <div>
-          <strong>{backup.problem ? "Backup failed" : backup.last ? `Backed up ${ago(backup.last)}` : "No backup yet"}</strong>
+          <strong>{backup.problem ? "Look at your backups" : backup.last ? `Snapshot taken ${ago(backup.last)}` : "No snapshot yet"}</strong>
           <p className="muted">
             {backup.problem ?? (!preferences.automatic_backups
               ? "Automatic backups are off."
               : backup.same_disk
               ? "Only on this disk. Add a folder on another drive."
-              : "In the folder you chose.")}
+              : `${backup.places.filter((place) => place.complete).length} of ${backup.places.length} places are up to date.`)}
           </p>
         </div>
       </div>
       {errorMessage}
       <div className="actions">
         <Button busy={busy} onClick={() => run(async () => {
-          const report = await call("backup_now");
-          toast(`Backed up and checked: ${count(report.items, "item")}.`);
+          await call("take_snapshot", { note: "" });
+          toast("Snapshot taken.");
           await refresh();
-        })}>Back up now</Button>
+        })}>Take a snapshot</Button>
         <Button kind="link" onClick={openBackups}>Open backups</Button>
       </div>
     </Panel>

@@ -5,7 +5,7 @@ import type { FolderView } from "../bindings/FolderView";
 import type { ItemView } from "../bindings/ItemView";
 import { count, day } from "../format";
 import { asError, call } from "../ipc";
-import { Button, Dialog, Form, IconButton, Message, PasswordField, StrengthMeter, useAction, useCopy, useToast } from "../ui";
+import { Button, Check, Dialog, Form, IconButton, Message, PasswordField, StrengthMeter, useAction, useCopy, useToast } from "../ui";
 import { ItemIcon } from "./actions";
 import { History } from "./History";
 import { LargeType } from "./LargeType";
@@ -171,17 +171,22 @@ function ConcealedRow({ item, index, label, hideAfter }: { item: ItemView; index
 
 function DeleteForever({ item, onClose, done }: { item: ItemView; onClose: () => void; done: () => void }) {
   const [password, setPassword] = useState("");
+  const [forget, setForget] = useState(false);
   const { run, busy, blocked, errorMessage } = useAction();
   const toast = useToast();
   return (
     <Dialog title={`Delete “${item.title}” forever?`} onClose={onClose}>
-      <p>This removes the item and its older versions from the vault. It cannot be undone. Backups made before now still contain it.</p>
+      <p>This removes the item and its older versions from the vault. It cannot be undone.</p>
       <Form onSubmit={() => run(async () => {
-        await call("delete_forever", { id: item.id, password });
-        toast(`“${item.title}” is deleted.`);
+        await call("delete_forever", { id: item.id, password, forget });
+        toast(`“${item.title}” is deleted${forget ? ", also from your backups" : ""}.`);
         onClose();
         done();
       })}>
+        <Check label="Forget it in every backup too" checked={forget} onChange={setForget}
+          hint={forget
+            ? "Yaksha rewrites its backups now, and those on other drives when they are connected. It can't reach copies that you or others made, and a drive can keep traces of old files."
+            : "Without this, earlier snapshots still hold the item, and you can bring it back from there."} />
         <PasswordField label="Master password" value={password} autoFocus onChange={(event) => setPassword(event.target.value)} />
         {errorMessage}
         <footer>

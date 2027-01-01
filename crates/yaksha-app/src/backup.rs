@@ -15,7 +15,7 @@ use yaksha_vault::{CopyReport, restore_copy, restore_copy_with_recovery_key};
 use crate::app::{App, Notice, file_stem, now};
 use crate::history::{SnapshotView, history_error, snapshot_views};
 use crate::keys::plain_dashes;
-use crate::places::{check_folder, real, same_disk};
+use crate::places::{check_folder, real};
 use crate::send::{PlaceProblem, SendJob, Sent, Task};
 use crate::settings::{HistoryNotice, PlaceWarning, VaultEntry};
 use crate::{AppError, Code, page_types};
@@ -170,17 +170,17 @@ impl App {
         let find = |folder: &Path| states.iter().find(|place| place.folder == folder);
         let (state, newest) = (find(folder), find(&own).and_then(|own| own.newest.as_ref()));
         let behind = newest.is_some() && state.and_then(|state| state.newest.as_ref()) != newest;
-        let away = !folder.is_dir();
+        let look = self.look(folder);
         let since = state.map(|state| state.complete.unwrap_or(state.added));
         PlaceView {
             folder: folder.to_string_lossy().into_owned(),
             own: folder == own,
             // A drive that is away is not the one with the vault.
-            same_disk: entry.is_some_and(|entry| same_disk(&entry.path, folder)),
+            same_disk: entry.is_some_and(|entry| look.same_disk(&entry.path)),
             complete: newest.is_some() && !behind,
             sent: state.and_then(|state| state.complete),
             problem: match self.place_trouble.get(folder) {
-                _ if away => Some(PlaceProblem::Away),
+                _ if !look.there => Some(PlaceProblem::Away),
                 Some((problem, _)) => Some(*problem).filter(|p| *p != PlaceProblem::Away),
                 None => None,
             },
@@ -201,6 +201,7 @@ impl App {
         if known.iter().any(|place| real(place) == real(&folder)) {
             return Err(AppError::invalid("Yaksha already keeps backups in that folder."));
         }
+        self.look_now(&folder);
         self.settings.places.push(folder);
         self.save_settings()
     }
@@ -283,10 +284,10 @@ impl App {
         // Only then can a rebuilt vault be compared with the open one.
         let current = entry.history.taken.is_some_and(|taken| taken.generation == generation);
         let mut tasks = vec![];
-        for folder in self.place_folders() {
+        for folder in self.places_there() {
             let recent = |at: i64, wait: i64| (0..wait).contains(&(now - at));
             let trouble = self.place_trouble.get(&folder).map(|(_, at)| *at);
-            if !folder.is_dir() || trouble.is_some_and(|at| recent(at, RETRY)) {
+            if trouble.is_some_and(|at| recent(at, RETRY)) {
                 continue;
             }
             let state = self.place_state(&folder, now);
@@ -370,7 +371,7 @@ impl App {
     /// Full copies of the selected vault in all places, newest first.
     pub fn backups(&self) -> Result<Vec<BackupView>, AppError> {
         let Some(id) = self.selected()?.id.as_deref() else { return Ok(vec![]) };
-        let all = self.place_folders().into_iter().flat_map(|folder| copies_in(&folder, id));
+        let all = self.places_there().into_iter().flat_map(|folder| copies_in(&folder, id));
         let by_name: BTreeMap<String, BackupView> = all.map(|c| (c.file.clone(), c)).collect();
         let mut backups: Vec<BackupView> = by_name.into_values().collect();
         backups.sort_by_key(|backup| Reverse((backup.made, backup.kind)));
@@ -457,7 +458,7 @@ impl App {
                 if !self.backups()?.iter().any(|backup| backup.file == *file) {
                     return Err(no_backup());
                 }
-                let mut paths = self.place_folders().into_iter().map(|folder| folder.join(file));
+                let mut paths = self.places_there().into_iter().map(|folder| folder.join(file));
                 paths.find(|path| path.is_file()).ok_or_else(no_backup)
             }
         }
