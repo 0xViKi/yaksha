@@ -1,13 +1,17 @@
 import { Printer, Save } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import type { KeyCheck } from "../bindings/KeyCheck";
 import type { KeyPurpose } from "../bindings/KeyPurpose";
 import type { PendingKey } from "../bindings/PendingKey";
+import type { SheetRisk } from "../bindings/SheetRisk";
+import type { Status } from "../bindings/Status";
 import { day } from "../format";
 import { call } from "../ipc";
-import { Button, Field, Form, Message, useAction, useToast } from "../ui";
+import { Mark } from "../Mark";
+import { Button, Confirm, Field, Form, Message, useAction, useToast } from "../ui";
 import { Scene } from "./Scene";
+import { Steps } from "./Steps";
 
 const GROUPS = 14;
 
@@ -29,12 +33,21 @@ const TEXT: Record<KeyPurpose, { title: string; why: string; cancel: string }> =
   },
 };
 
+const RISKS: Record<SheetRisk, string> = {
+  beside_vault: "That folder holds your vault. Whoever gets the folder could open the vault without your password.",
+  in_backups: "That folder holds your backups. Whoever gets the folder could open them without your password.",
+  synced: "That folder looks synced to the internet. Whoever gets into that account would have your recovery key.",
+};
+
 export function ConfirmKey({ refresh }: { refresh: () => Promise<void> }) {
   const [pending, setPending] = useState<PendingKey | null>(null);
   const [typing, setTyping] = useState(false);
+  const [risk, setRisk] = useState<SheetRisk | null>(null);
+  const [ready, setReady] = useState<Status | null>(null);
   const { run, busy, errorMessage } = useAction();
   const toast = useToast();
   useEffect(() => void run(async () => setPending(await call("pending_key"))), [run]);
+  if (ready) return <Ready status={ready} done={refresh} />;
   if (!pending) return <Scene title="Your recovery key">{errorMessage}</Scene>;
 
   const text = TEXT[pending.purpose];
@@ -42,10 +55,23 @@ export function ConfirmKey({ refresh }: { refresh: () => Promise<void> }) {
     await call("cancel_key");
     await refresh();
   });
-  if (typing) return <TypeKey back={() => setTyping(false)} refresh={refresh} />;
+  const save = async (anyway: boolean) => {
+    const [saved, risk] = await call("save_recovery_sheet", { anyway });
+    setRisk(risk);
+    if (saved) toast("Saved. The file is not encrypted, so keep it away from this computer.");
+  };
+  const steps = pending.purpose === "create" && <Steps at="Recovery" />;
+  if (typing) {
+    return (
+      <TypeKey steps={steps} back={() => setTyping(false)} done={async () => {
+        if (pending.purpose === "create") setReady(await call("status"));
+        else await refresh();
+      }} />
+    );
+  }
   return (
     <>
-      <Scene title={text.title}>
+      <Scene title={text.title} steps={steps}>
         <p>{text.why} Write it on paper, print it, or save it to a USB stick. Keep it away from this computer.</p>
         <KeyGroups value={pending.key} />
         <Message kind="info">
@@ -55,13 +81,15 @@ export function ConfirmKey({ refresh }: { refresh: () => Promise<void> }) {
         <div className="actions">
           <Button kind="primary" onClick={() => setTyping(true)}>I have it</Button>
           <Button icon={Printer} onClick={() => run(() => call("print_recovery_sheet"))}>Print</Button>
-          <Button icon={Save} onClick={() => run(async () => {
-            if (await call("save_recovery_sheet")) toast("Saved. The file is not encrypted, so move it off this computer.");
-          })}>Save as a file</Button>
+          <Button icon={Save} onClick={() => run(() => save(false))}>Save as a file</Button>
         </div>
         <div className="links"><Button kind="link" disabled={busy} onClick={cancel}>{text.cancel}</Button></div>
       </Scene>
       <Sheet pending={pending} />
+      {risk && (
+        <Confirm title="Save the key there?" text={`${RISKS[risk]} A USB stick kept elsewhere is safer.`} yes="Save it there anyway" danger
+          action={() => save(true)} onClose={() => setRisk(null)} />
+      )}
     </>
   );
 }
@@ -87,7 +115,7 @@ function Sheet({ pending }: { pending: PendingKey }) {
   );
 }
 
-function TypeKey({ back, refresh }: { back: () => void; refresh: () => Promise<void> }) {
+function TypeKey({ steps, back, done }: { steps: ReactNode; back: () => void; done: () => Promise<void> }) {
   const [typed, setTyped] = useState("");
   const [check, setCheck] = useState<KeyCheck>({ groups: [], complete: false });
   const { run, busy, errorMessage } = useAction();
@@ -105,11 +133,11 @@ function TypeKey({ back, refresh }: { back: () => void; refresh: () => Promise<v
     ? `Check group ${wrong.slice(0, 3).join(", ")}${wrong.length > 3 ? " and later ones" : ""}.`
     : `${right} of ${GROUPS} groups right.`;
   return (
-    <Scene title="Show that you have it">
+    <Scene title="Show that you have it" steps={steps}>
       <p>Type the recovery key from your copy. You can leave out the dashes, and capitals don't matter.</p>
       <Form onSubmit={() => run(async () => {
         await call("confirm_key", { typed });
-        await refresh();
+        await done();
       })}>
         <Field label="Recovery key" hint={<span role="status">{progress}</span>}>
           {(id, hintId) => (
@@ -132,6 +160,24 @@ function TypeKey({ back, refresh }: { back: () => void; refresh: () => Promise<v
           <Button onClick={back}>Show the key again</Button>
         </div>
       </Form>
+    </Scene>
+  );
+}
+
+/** The vault is open already. This only says where everything is. */
+function Ready({ status, done }: { status: Status; done: () => Promise<void> }) {
+  const vault = status.vaults[status.current];
+  const { backup } = status;
+  return (
+    <Scene title={`“${vault?.name}” is ready`} steps={<Steps at="Ready" />}>
+      <div className="ready-mark"><Mark size={110} open /></div>
+      <dl className="where">
+        <div className="inner"><dt>Vault</dt><dd className="path">{vault?.location}</dd></div>
+        <div className="inner"><dt>Backups</dt><dd className="path">{backup.folder}</dd></div>
+      </dl>
+      {backup.same_disk && <Message>Both are on one disk. Add a folder on another drive in Settings, under Backups.</Message>}
+      <p>Keep the recovery key away from both. You can move the vault and change the backup folder in Settings.</p>
+      <div className="actions"><Button kind="primary" autoFocus onClick={() => void done()}>Open the vault</Button></div>
     </Scene>
   );
 }

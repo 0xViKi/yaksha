@@ -11,6 +11,7 @@ mod generator;
 mod health;
 mod items;
 mod keys;
+mod places;
 mod seen;
 mod settings;
 mod throttle;
@@ -21,6 +22,7 @@ pub use backup::{BackupKind, BackupSource, BackupStatus, BackupView, Report};
 pub use error::{AppError, Code};
 pub use generator::{Generated, GeneratorOptions, Group, LetterCase, Strength, generate, strength};
 pub use keys::{GroupCheck, KeyCheck, KeyPurpose, PendingKey};
+pub use places::{Place, SetupPlaces, SheetRisk};
 pub use settings::{
     Accent, Buttons, HubList, Layout, LogoStyle, Panels, Preferences, Theme, WindowSize,
 };

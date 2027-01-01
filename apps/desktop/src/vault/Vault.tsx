@@ -261,7 +261,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
         </div>
 
         {overlay === "commands" && <CommandBar commands={commands} used={used} onClose={() => setOverlay(null)} />}
-        {overlay === "generator" && <Dialog title="Password generator" onClose={() => setOverlay(null)}><Generator /></Dialog>}
+        {overlay === "generator" && <Dialog title="Generator" onClose={() => setOverlay(null)}><Generator /></Dialog>}
         {leaving && (
           <Confirm title="Discard your changes?" text="This item has changes that aren't saved." yes="Discard" danger
             action={leaving} onClose={() => setLeaving(null)} />

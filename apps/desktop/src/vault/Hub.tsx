@@ -107,7 +107,7 @@ function BackupPanel({ status: { backup, preferences }, openBackups, refresh }: 
           <p className="muted">
             {backup.problem ?? (!preferences.automatic_backups
               ? "Automatic backups are off."
-              : backup.own_folder
+              : backup.same_disk
               ? "Only on this disk. Add a folder on another drive."
               : "In the folder you chose.")}
           </p>

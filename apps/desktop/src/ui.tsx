@@ -102,12 +102,12 @@ export function Field(
   );
 }
 
-export function TextField({ label, hint, ...rest }: ComponentProps<"input"> & { label: string; hint?: ReactNode }) {
+export function TextField({ label, hint, className = "input", ...rest }: ComponentProps<"input"> & { label: string; hint?: ReactNode }) {
   return (
     <Field label={label} hint={hint}>
       {(id, hintId) => (
         <input type="text" autoComplete="off" spellCheck={false} {...rest} id={id} aria-describedby={hintId}
-          className="input" />
+          className={className} />
       )}
     </Field>
   );

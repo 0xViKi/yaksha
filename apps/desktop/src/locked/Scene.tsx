@@ -10,7 +10,7 @@ const WIDTH = { small: 27, wide: 41 };
 
 /** One glass box on the user's desktop. Used whenever the vault is not open. */
 export function Scene(
-  { title, icon, guardian, opening, failed, ring, children }: {
+  { title, icon, guardian, opening, failed, ring, steps, children }: {
     title: string;
     icon?: ReactNode;
     /** The large guardian over a narrow box, for the lock screen. */
@@ -19,6 +19,7 @@ export function Scene(
     failed?: boolean;
     /** A ring of light runs out, because the vault just opened or locked. */
     ring?: boolean;
+    steps?: ReactNode;
     children: ReactNode;
   },
 ) {
@@ -49,6 +50,7 @@ export function Scene(
         <div ref={content} className={`box-content ${hiding && !opening ? "hiding" : ""}`} onInput={watch} onClick={watch}>
           <div className="box-bar" data-tauri-drag-region>{!guardian && <><Mark size={44} /><Wordmark /></>}<span data-tauri-drag-region /><CloseButton /></div>
           {guardian && <div className="brand" data-tauri-drag-region><Mark size={148} open={opening} /><Wordmark /></div>}
+          {steps}
           <h1>{icon}{title}</h1>
           {children}
         </div>

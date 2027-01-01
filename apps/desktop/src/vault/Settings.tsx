@@ -1,4 +1,4 @@
-import { Clipboard, HardDrive, History, Info, KeyRound, Keyboard, Lock, type LucideIcon, Palette } from "lucide-react";
+import { Clipboard, FileLock2, HardDrive, History, Info, KeyRound, Keyboard, Lock, type LucideIcon, Palette } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import type { Accent } from "../bindings/Accent";
@@ -13,13 +13,14 @@ import { NewPassword, problemWith } from "../locked/NewPassword";
 import { SecretEntry, type SecretValue } from "../locked/SecretEntry";
 import { Button, Check, Confirm, Dialog, Form, Message, Panel, PasswordField, Segments, Select, useAction, useToast } from "../ui";
 
-export type Section = "look" | "locking" | "copying" | "backups" | "password" | "versions" | "keys" | "about";
+export type Section = "look" | "locking" | "copying" | "vault" | "backups" | "password" | "versions" | "keys" | "about";
 type Props = { status: Status; refresh: () => Promise<void>; update: (part: Partial<Preferences>) => void };
 
 const SECTIONS: Record<Section, { name: string; icon: LucideIcon; show: (props: Props) => React.ReactNode }> = {
   look: { name: "Look", icon: Palette, show: Look },
   locking: { name: "Locking", icon: Lock, show: Locking },
   copying: { name: "Copying and privacy", icon: Clipboard, show: Copying },
+  vault: { name: "Vault file", icon: FileLock2, show: VaultFile },
   backups: { name: "Backups", icon: HardDrive, show: Backups },
   password: { name: "Password and recovery", icon: KeyRound, show: Password },
   versions: { name: "Older versions", icon: History, show: Versions },
@@ -183,9 +184,9 @@ function Backups({ status, refresh, update }: Props) {
       <div>
         <h2>Folder</h2>
         <p className="path">{backup.folder}</p>
-        {backup.own_folder && <Message>These backups are on the same disk as your vault. If the disk breaks, you lose both. Choose a folder on another drive.</Message>}
+        {backup.same_disk && <Message>These backups are on the same disk as your vault. If the disk breaks, you lose both. Choose a folder on another drive.</Message>}
         <div className="actions">
-          <Button kind={backup.own_folder ? "primary" : "plain"} onClick={() => run(async () => {
+          <Button kind={backup.same_disk ? "primary" : "plain"} onClick={() => run(async () => {
             if (await call("pick_backup_folder")) await refresh();
           })}>Choose a folder</Button>
           {!backup.own_folder && <Button onClick={() => run(async () => {
@@ -327,20 +328,45 @@ function Versions({ status, refresh }: Props) {
   );
 }
 
-function About({ status }: Props) {
+function VaultFile({ status, refresh }: Props) {
   const vault = status.vaults[status.current];
+  const { run, busy, errorMessage } = useAction();
+  const [old, setOld] = useState<string | null>(null);
   const toast = useToast();
+  return (
+    <>
+      <p>This is the file that you open every day. It holds everything, encrypted.</p>
+      <p className="path">{vault?.location}</p>
+      {errorMessage}
+      <div className="actions">
+        <Button busy={busy} onClick={() => run(async () => {
+          if (!(await call("move_vault"))) return;
+          setOld(vault?.location ?? "");
+          toast("Moved. Yaksha now uses the new file.");
+          await refresh();
+        })}>Move it to another folder</Button>
+        <Button onClick={() => run(() => call("show_files", { backups: false }))}>Show the file</Button>
+      </div>
+      <p className="quiet">Yaksha copies the vault, checks the copy, and only then uses it. A folder that syncs to the internet is risky: if two computers change the vault at once, one can overwrite the other.</p>
+      {old !== null && (
+        <Confirm title="Remove the old file?" yes="Remove the old file" danger
+          text={<>The vault is now in its new folder. The old file is still at <span className="path">{old}</span>. It opens with the same password, but no longer changes.</>}
+          action={async () => {
+            await call("remove_moved_file");
+            toast("The old file is removed.");
+          }} onClose={() => setOld(null)} />
+      )}
+    </>
+  );
+}
+
+function About(_: Props) {
   return (
     <>
       <Message>Yaksha is a test build. No independent expert has checked it. Use made-up passwords only.</Message>
       <p>Yaksha works without the internet and makes no connections. Websites open in your own browser.</p>
-      <div>
-        <h2>Your vault file</h2>
-        <p className="path">{vault?.location}</p>
-        <Button onClick={() => call("show_files", { backups: false }).catch((error) => toast(asError(error).message))}>Show the file</Button>
-      </div>
       <p className="quiet">
-        Open source under Apache 2.0. Passphrase words by the Electronic Frontier Foundation, CC BY 3.0 US. Chakra Petch, Inter and JetBrains
+        Open source under Apache 2.0. Passphrase words by the Electronic Frontier Foundation, CC BY 3.0 US. Seed phrase words from BIP-39, MIT. Chakra Petch, Inter and JetBrains
         Mono under the SIL Open Font License.
       </p>
     </>

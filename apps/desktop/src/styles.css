@@ -199,6 +199,42 @@
   .swatches label:has(:checked) { border-color: var(--text); font-weight: 600; }
   .swatches label:has(:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
 
+  .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .chips legend { margin-bottom: 0.5rem; }
+  .chips label { position: relative; }
+  .chips input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .chips label > span { display: grid; align-content: center; justify-items: center; min-height: 3rem; padding: 0.25rem 0.875rem; background: var(--control); border: 1px solid var(--line); border-radius: 9px; transition: border-color 0.2s, background-color 0.2s; }
+  .chips small { color: var(--muted); font: 500 0.8125rem var(--font-secret); font-variant-ligatures: none; }
+  .chips label:hover > span { border-color: var(--edge-hot); }
+  .chips :checked + span { background: var(--selected); border-color: var(--edge-hot); box-shadow: inset 0 -2px var(--accent); }
+  .chips :checked + span small { color: var(--text); }
+  .chips :focus-visible + span { outline: 2px solid var(--text); outline-offset: 2px; }
+  [data-buttons="capsule"] .chips label > span { border-radius: 2rem; }
+
+  .amount { display: grid; grid-template-columns: minmax(6rem, 1fr) auto; gap: 0.25rem 1.25rem; align-items: center; }
+  .amount > label, .amount > .hint { grid-column: 1 / -1; }
+  .amount > label { font-weight: 600; }
+  .stepper { display: flex; align-items: center; gap: 0.5rem; }
+  .stepper .input { width: 4.5rem; text-align: center; font-size: 1.0625rem; }
+  .hint.warn { color: var(--warn); }
+
+  .steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.5rem; }
+  .steps li { padding-top: 0.5rem; border-top: 3px solid var(--line); color: var(--muted); font-size: 0.875rem; }
+  .steps .on { border-color: var(--accent); }
+  .steps [aria-current] { color: var(--text); font-weight: 600; }
+  .places-to-choose, .where { display: grid; gap: 0.75rem; }
+  .place { display: flex; align-items: center; gap: 1rem; width: 100%; min-height: 4.75rem; padding: 0.875rem 1.125rem; text-align: left; background: var(--control); border: 1px solid var(--line); border-radius: 9px; transition: border-color 0.2s, background-color 0.2s, box-shadow 0.25s; }
+  .place > svg { color: var(--accent); }
+  .place > span { flex: 1; min-width: 0; display: grid; gap: 0.125rem; }
+  .place small { color: var(--muted); font-size: 0.9375rem; }
+  .place:hover:enabled { border-color: var(--edge-hot); box-shadow: 0 0 14px color-mix(in srgb, var(--glow) 34%, transparent); }
+  .place[aria-pressed="true"] { background: var(--selected); border-color: var(--edge-hot); }
+  .place[aria-pressed="true"] small { color: var(--text); }
+  .where > div { display: grid; gap: 0.25rem; padding: 0.875rem 1.125rem; }
+  .where dt { color: var(--muted); font-size: 0.9375rem; }
+  .where dd { margin: 0; }
+  .ready-mark { justify-self: center; }
+
   .types { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .types label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.875rem; padding: 0 0.875rem; background: var(--control); border: 1px solid var(--line); border-radius: 9px; transition: border-color 0.2s; }
   .types label:hover { border-color: var(--edge-hot); }
@@ -457,6 +493,9 @@
   .work.focus .actions.sticky { bottom: -2rem; margin: 0 -2.25rem -2rem; padding-inline: 2.25rem; }
 
   .made { display: flex; align-items: center; gap: 0.5rem; padding: 1rem; }
+  .made-strength { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .made .digit { color: var(--digit); } .made .symbol { color: var(--symbol); }
+  .made output:not(.characters) { font-size: 1.125rem; }
   .made output { flex: 1; min-width: 0; min-height: 3.25rem; align-content: center; font-size: 1.1875rem; overflow-wrap: anywhere; color: var(--accent); }
 
   .command-bar { margin-top: 14vh; padding: 0; width: min(42rem, calc(100vw - 2rem)); overflow: hidden; }

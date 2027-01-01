@@ -282,8 +282,12 @@ class App {
   async createVault(password = PASSWORD) {
     await this.fill("Master password", password);
     await this.fill("Type it again", password);
+    await this.press("Next: vault");
+    await this.press("Next: backups");
     await this.press("Next: recovery key");
-    return this.confirmKey();
+    const key = await this.confirmKey();
+    await this.openNewVault();
+    return key;
   }
 
   async confirmKey() {
@@ -294,8 +298,13 @@ class App {
     await this.press("I have it");
     await this.fill("Recovery key", key);
     await this.press("Finish");
-    await this.settled();
     return key;
+  }
+
+  /** The last step of setup. */
+  async openNewVault() {
+    await this.press("Open the vault");
+    await this.settled();
   }
 
   async unlock(password = PASSWORD) {
