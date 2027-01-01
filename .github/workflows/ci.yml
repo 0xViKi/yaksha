@@ -47,7 +47,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          # The oldest supported one, because installers built on a newer one don't start on it.
+          - os: ubuntu-24.04
             bundles: deb,appimage
           - os: windows-latest
             bundles: nsis
