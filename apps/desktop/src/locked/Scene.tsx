@@ -6,7 +6,7 @@ import { Logo } from "../Logo";
 export function Scene({ title, icon, children }: { title: string; icon?: ReactNode; children: ReactNode }) {
   return (
     <div className="scene">
-      <Logo />
+      <header><Logo /></header>
       <main className="glass panel">
         <h1>{icon}{title}</h1>
         {children}

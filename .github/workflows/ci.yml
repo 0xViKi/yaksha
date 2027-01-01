@@ -29,6 +29,11 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features --release
+      - name: The page's types match the Rust types
+        if: runner.os == 'Linux'
+        run: |
+          git add --intent-to-add apps/desktop/src/bindings
+          git diff --exit-code apps/desktop/src/bindings
       - name: Full disk
         if: runner.os == 'Linux'
         run: |
@@ -36,6 +41,57 @@ jobs:
           sudo mount -t tmpfs -o size=2m,mode=777 tmpfs "$RUNNER_TEMP/small"
           YAKSHA_SMALL_FS="$RUNNER_TEMP/small" \
             cargo test --locked -p yaksha-vault --all-features --release --test crash -- --ignored
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            bundles: deb,appimage
+          - os: windows-latest
+            bundles: nsis
+          - os: macos-latest
+            bundles: dmg
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: System packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev webkit2gtk-driver xvfb xclip dbus dbus-bin
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: cargo fmt --check
+        working-directory: apps/desktop/src-tauri
+      - run: cargo clippy --locked --all-targets -- -D warnings
+        working-directory: apps/desktop/src-tauri
+      - run: cargo test --locked
+        working-directory: apps/desktop/src-tauri
+      - name: The whole app, as a user
+        if: runner.os == 'Linux'
+        run: |
+          npm run tauri build -- --debug --no-bundle
+          npm run e2e
+      - run: npm run tauri build -- --bundles ${{ matrix.bundles }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: yaksha-unsigned-test-${{ runner.os }}
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/*/*.deb
+            apps/desktop/src-tauri/target/release/bundle/*/*.AppImage
+            apps/desktop/src-tauri/target/release/bundle/*/*.exe
+            apps/desktop/src-tauri/target/release/bundle/*/*.dmg
+          retention-days: 14
+          if-no-files-found: error
 
   supply-chain:
     runs-on: ubuntu-latest
@@ -48,6 +104,12 @@ jobs:
           tool: cargo-audit,cargo-deny
       - run: cargo audit --deny warnings
       - run: cargo deny check licenses sources bans
+      - name: The desktop app's own packages
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo audit
+          cargo deny check licenses sources bans
+          npm audit --prefix .. --omit dev
       - name: Test-only features stay out of normal builds
         run: |
           cargo build --locked --workspace --release

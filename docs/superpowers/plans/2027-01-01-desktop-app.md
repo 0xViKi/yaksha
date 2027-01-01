@@ -35,39 +35,39 @@
 
 **Produces:** `App::new(Dirs, KdfChoice)`, and methods that take `&mut self` and return `Result<_, AppError>`: `status`, `create`, `unlock`, `recover`, `pending_key`, `check_key`, `confirm_key`, `cancel_key`, `lock(LockReason)`, `touch`, `tick(Instant)`, `browse`, `item`, `reveal`, `edit`, `save`, `set_favourite`, `trash`, `untrash`, `delete_forever`, `history`, `restore_version`, folder methods, `change_password`, `set_history_limit`, `update_settings`. Every type sent to the page derives `ts_rs::TS` in tests and is exported to `apps/desktop/src/bindings`.
 
-- [ ] Tests: create, confirm with a wrong then a right key, lock, unlock; wrong password and waiting; recovery sets a new password and key, and the old ones stop working; lock during each pending state keeps the old credentials; idle and pending timers; older file warning, and none after a restore; missing file; dashes; items keep unknown data; folder deletion moves content up; history names changed parts
-- [ ] Implement until they pass, then commit
+- [x] Tests: create, confirm with a wrong then a right key, lock, unlock; wrong password and waiting; recovery sets a new password and key, and the old ones stop working; lock during each pending state keeps the old credentials; idle and pending timers; older file warning, and none after a restore; missing file; dashes; items keep unknown data; folder deletion moves content up; history names changed parts
+- [x] Implement until they pass, then commit
 
 ### Task 2: Backups (`src/backup.rs`, `tests/backups.rs`)
 
 **Produces:** `backup_now`, `backup_if_due(now)`, `backups`, `test_backup`, `restore_backup`, and the pure function `expired(&[Stamp], now) -> Vec<Stamp>`.
 
-- [ ] Tests: due only after a change and 15 minutes; names parse and foreign files stay; retention over two simulated years, never the newest or manual ones; missing folder warns and saving works; test leaves no file; restore by password and by key makes a new file
-- [ ] Implement until they pass, then commit
+- [x] Tests: due only after a change and 15 minutes; names parse and foreign files stay; retention over two simulated years, never the newest or manual ones; missing folder warns and saving works; test leaves no file; restore by password and by key makes a new file
+- [x] Implement until they pass, then commit
 
 ### Task 3: Generator (`src/generator.rs`)
 
 **Produces:** `generate(&GeneratorOptions) -> Result<Generated, AppError>`, `strength(&str) -> Strength`.
 
-- [ ] Tests: length, each chosen kind present, lookalikes absent, word count, entropy value, even distribution, impossible options refused
-- [ ] Implement until they pass, then commit
+- [x] Tests: length, each chosen kind present, lookalikes absent, word count, entropy value, even distribution, impossible options refused
+- [x] Implement until they pass, then commit
 
 ### Task 4: Sleep and screen lock (`crates/yaksha-screen`)
 
 **Produces:** `watch(impl Fn(Event) + Send + Sync + 'static)` with `Event::{Sleep, ScreenLocked}`.
 
-- [ ] Tests: a clock jump counts as sleep; `watch` starts on every system; on Linux a private D-Bus with a fake screen saver triggers the event
-- [ ] Implement until they pass, then commit
+- [x] Tests: a clock jump counts as sleep; `watch` starts on every system; on Linux a private D-Bus with a fake screen saver triggers the event
+- [x] Implement until they pass, then commit
 
 ### Task 5: The window (`apps/desktop`)
 
-- [ ] Tauri shell, commands, clipboard, content policy, lock on sleep, minimise and close
-- [ ] Theme, backgrounds, fonts, shared controls
-- [ ] Setup, lock, recover and restore screens
-- [ ] Vault, editor, history, generator and settings screens
-- [ ] Window tests on the real app: the whole family journey, locking, the clipboard, 10,000 items, keyboard only, axe-core in both themes
+- [x] Tauri shell, commands, clipboard, content policy, lock on sleep, minimise and close
+- [x] Theme, backgrounds, fonts, shared controls
+- [x] Setup, lock, recover and restore screens
+- [x] Vault, editor, history, generator and settings screens
+- [x] Window tests on the real app: the whole family journey, locking, the clipboard, 10,000 items, keyboard only, axe-core in both themes
 
 ### Task 6: Checks and documents
 
-- [ ] CI: build, lint and test on three systems, window tests on Linux, generated types up to date, unsigned test builds kept for 14 days
-- [ ] README, roadmap, security limits, verification list, decision record 0002
+- [x] CI: build, lint and test on three systems, window tests on Linux, generated types up to date, unsigned test builds kept for 14 days
+- [x] README, roadmap, security limits, verification list, decision record 0002

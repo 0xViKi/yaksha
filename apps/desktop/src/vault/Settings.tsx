@@ -114,7 +114,7 @@ function Look({ status: { preferences }, update }: Props) {
 }
 
 function Backups({ status, refresh, update }: Props) {
-  const [backups, setBackups] = useState<BackupView[]>([]);
+  const [backups, setBackups] = useState<BackupView[] | null>(null);
   const [all, setAll] = useState(false);
   const [testing, setTesting] = useState<BackupView | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -124,7 +124,7 @@ function Backups({ status, refresh, update }: Props) {
   const { backup, preferences } = status;
   const load = list.run;
   useEffect(() => void load(async () => setBackups(await call("backups"))), [backup, load]);
-  const shown = all ? backups : backups.slice(0, 8);
+  const shown = (all ? backups : backups?.slice(0, 8)) ?? [];
   return (
     <>
       {backup.problem && <Message>{backup.problem}</Message>}
@@ -157,8 +157,8 @@ function Backups({ status, refresh, update }: Props) {
             </li>
           ))}
         </ul>
-        {!backups.length && !list.errorMessage && <p className="quiet">None yet.</p>}
-        {backups.length > shown.length && <Button kind="link" onClick={() => setAll(true)}>Show all {backups.length}</Button>}
+        {backups?.length === 0 && <p className="quiet">None yet.</p>}
+        {backups && backups.length > shown.length && <Button kind="link" onClick={() => setAll(true)}>Show all {backups.length}</Button>}
         <div className="actions">
           <Button busy={busy} onClick={() => run(async () => {
             const report = await call("backup_now");

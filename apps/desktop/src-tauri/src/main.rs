@@ -5,6 +5,7 @@
 mod clipboard;
 mod commands;
 
+use std::env;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, UNIX_EPOCH};
@@ -100,8 +101,9 @@ fn set_up(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .inner_size(1280.0, 820.0)
         .min_inner_size(480.0, 560.0)
         .content_protected(hide)
-        // Nothing of the page is written to disk.
-        .incognito(true)
+        // Nothing of the page is written to disk. Such a window can't be driven by a program, which
+        // the end-to-end tests need, so a debug build may turn it off.
+        .incognito(!(cfg!(debug_assertions) && env::var_os("TAURI_WEBVIEW_AUTOMATION").is_some()))
         .on_navigation(|url| {
             matches!(url.host_str(), Some("localhost" | "tauri.localhost"))
                 && (url.scheme() == "tauri" || url.port().is_none() || cfg!(debug_assertions))
@@ -129,12 +131,18 @@ fn set_up(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 fn main() {
     let app = tauri::Builder::default()
         // First, so that a second start only brings the first window forward.
-        .plugin(tauri_plugin_single_instance::init(|handle, _, _| {
-            if let Some(window) = handle.get_webview_window(WINDOW) {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
-        }))
+        .plugin(
+            tauri_plugin_single_instance::Builder::new()
+                .callback(|handle, _, _| {
+                    if let Some(window) = handle.get_webview_window(WINDOW) {
+                        let _ = window.unminimize();
+                        let _ = window.set_focus();
+                    }
+                })
+                // The app's identifier, but D-Bus allows no part that starts with a digit.
+                .dbus_id("io.github._0xviki.yaksha")
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(set_up)
