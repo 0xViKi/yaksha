@@ -1,0 +1,33 @@
+{
+  "name": "yaksha-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "e2e": "node --test e2e/*.test.mjs",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@fontsource/chakra-petch": "^6.0.3",
+    "@fontsource/jetbrains-mono": "^6.0.3",
+    "@tauri-apps/api": "^2.13.0",
+    "lucide-react": "^1.98.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "axe-core": "^4.14.1",
+    "selenium-webdriver": "^4.55.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

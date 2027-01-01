@@ -55,8 +55,8 @@ fn notices_the_signal() {
     let say = |active: bool| {
         let name = "org.gnome.ScreenSaver";
         let path = "/org/gnome/ScreenSaver";
-        let signal = saver.emit_signal(None::<&str>, path, name, "ActiveChanged", &(active,));
-        block_on(signal).unwrap();
+        let body = (active,);
+        block_on(saver.emit_signal(None::<&str>, path, name, "ActiveChanged", &body)).unwrap();
     };
     // Repeated, because the watcher needs a moment to start.
     let noticed = (0..50).any(|_| {

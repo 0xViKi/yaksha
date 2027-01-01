@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Yaksha",
+  "version": "0.1.0",
+  "identifier": "io.github.0xviki.yaksha",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": {
+        "default-src": "'none'",
+        "script-src": "'self'",
+        "style-src": "'self'",
+        "img-src": "'self'",
+        "font-src": "'self'",
+        "connect-src": "ipc: http://ipc.localhost",
+        "base-uri": "'none'",
+        "form-action": "'none'",
+        "frame-ancestors": "'none'"
+      },
+      "freezePrototype": true
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage", "nsis", "dmg"],
+    "category": "Utility",
+    "shortDescription": "An offline password manager. Unaudited test build.",
+    "license": "Apache-2.0",
+    "icon": [
+      "../../../assets/brand/desktop/32x32.png",
+      "../../../assets/brand/desktop/128x128.png",
+      "../../../assets/brand/desktop/128x128@2x.png",
+      "../../../assets/brand/desktop/icon.icns",
+      "../../../assets/brand/desktop/icon.ico",
+      "../../../assets/brand/desktop/icon.png"
+    ]
+  }
+}
