@@ -8,6 +8,10 @@ Date: 1 January 2027. Status: accepted where V is named. The rest are Claude's c
 | Neon glass with the colours and hover effect of V's NoAd project (**V**) | V's choice, after four rounds of pictures | Seven accents, three panel shapes, four button shapes and a calm mode are settings. A test checks the contrast of every combination of accent and theme |
 | While locked, the window is only the glass box (**V**) | V's choice | The window has no system frame and draws its own buttons. "Use a normal window" and solid panels bring the frame back. Without a compositor the corners of the box have a solid ground |
 | Every vault layout stays: Hub, Tiles, Focus and Table (**V**) | People look for things in different ways | Each layout is tested with the keyboard alone |
+| Setup asks where the vault and its backups go (**V**) | The user knows their drives | The choices are checked again just before the vault is written. Yaksha's own folders stay the default |
+| The recovery key can be saved as an unencrypted file (**V**) | Not everybody has a printer | Yaksha asks again if the folder holds the vault or its backups, or looks synced. Only the user's account can read the file on Linux and macOS |
+| Own words, letter case and own characters in the generator (**V**) | People remember their own words better | Own words and letter case count as no strength. The amount of random words can't go below four |
+| Seed phrases follow BIP-39 | Wallets check them | Only 12, 15, 18, 21 or 24 words, and a warning for every letter case but lower |
 | Every rule lives in `yaksha-app`, without a window | Locking and backups can be tested in milliseconds | The Tauri side only passes calls on |
 | `apps/desktop/src-tauri` is its own Cargo workspace | The vault builds and is checked without a browser engine | Two lock files |
 | The page never gets a key or a file path | A fault in the page should reach as little as possible | File pickers and copying are in Rust |

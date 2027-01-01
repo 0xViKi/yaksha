@@ -12,6 +12,7 @@ use yaksha_vault::{CopyReport, restore_copy, restore_copy_with_recovery_key};
 
 use crate::app::{App, Notice, file_stem, now};
 use crate::keys::plain_dashes;
+use crate::places::{check_folder, same_disk};
 use crate::settings::{LastBackup, VaultEntry};
 use crate::{AppError, Code, page_types};
 
@@ -49,8 +50,9 @@ page_types! {
     #[derive(Debug, Serialize)]
     pub struct BackupStatus {
         pub folder: String,
-        /// The app's own folder is on the same disk as the vault.
         pub own_folder: bool,
+        /// A broken disk would take the vault and its backups.
+        pub same_disk: bool,
         #[cfg_attr(test, ts(type = "number | null"))]
         pub last: Option<i64>,
         /// Why the last try failed.
@@ -87,8 +89,10 @@ pub(crate) struct Trouble {
 impl App {
     pub(crate) fn backup_status(&self) -> BackupStatus {
         let picked = self.picked_backup.as_deref().and_then(Path::file_name);
+        let folder = self.backup_folder();
         BackupStatus {
-            folder: self.backup_folder().to_string_lossy().into_owned(),
+            same_disk: self.selected().is_ok_and(|entry| same_disk(&entry.path, &folder)),
+            folder: folder.to_string_lossy().into_owned(),
             own_folder: self.settings.backup_folder.is_none(),
             last: self.settings.current().and_then(|entry| entry.last_backup).map(|b| b.at),
             problem: self.trouble.as_ref().map(|trouble| trouble.message.clone()),
@@ -99,9 +103,7 @@ impl App {
     /// Keeps future backups in `folder`, or in the app's own folder.
     pub fn set_backup_folder(&mut self, folder: Option<PathBuf>) -> Result<(), AppError> {
         self.open_mut()?;
-        if folder.as_ref().is_some_and(|folder| folder.to_str().is_none()) {
-            return Err(AppError::invalid("Yaksha can't use this folder name. Choose another."));
-        }
+        folder.as_deref().map(check_folder).transpose()?;
         self.settings.backup_folder = folder;
         self.trouble = None;
         // Forces a copy into the new folder soon, even if nothing changes.
@@ -189,7 +191,7 @@ impl App {
         });
         let name = name.split(" (restored").next().unwrap_or_default().trim();
         let day = date(now()).date();
-        let path = self.new_vault_path(&format!("{name} restored {day}"))?;
+        let path = self.new_vault_path(&self.dirs.vaults(), &format!("{name} restored {day}"))?;
         let report = self.guarded(|_| copy_back(&backup, &path, secret, recovery_key))?;
         self.seen.allow_older(&path);
         let name = format!("{name} (restored {day})");
@@ -200,7 +202,7 @@ impl App {
         Ok(report)
     }
 
-    fn backup_folder(&self) -> PathBuf {
+    pub(crate) fn backup_folder(&self) -> PathBuf {
         self.settings.backup_folder.clone().unwrap_or_else(|| self.dirs.backups())
     }
 

@@ -46,6 +46,27 @@ impl Vault {
     }
 }
 
+impl Vault {
+    /// Like `copy_to`, and opens the copy with the keys of this vault. To move a vault, use the
+    /// copy from then on.
+    pub fn copy_and_open(&self, path: &Path) -> Result<Vault, VaultError> {
+        self.copy_to(path)?;
+        let same_keys = |slots: &[SlotRow; 2], vault_id: &[u8; 16]| {
+            if *slots == self.slots && vault_id == self.id() {
+                Ok(Arc::clone(&self.keys))
+            } else {
+                Err(VaultError::DamagedOrModified)
+            }
+        };
+        let opened = Store::open(path).map_err(Into::into).and_then(|s| Self::load(s, same_keys));
+        if opened.is_err() {
+            // Made above, and useless now.
+            let _ = std::fs::remove_file(path);
+        }
+        opened
+    }
+}
+
 /// Verifies a copy and restores it to a new file. The copy is only read.
 pub fn restore_copy(
     copy: &Path,

@@ -13,6 +13,7 @@ use zeroize::Zeroizing;
 use crate::backup::{BackupStatus, Trouble, remove_leftovers};
 use crate::health::HealthCache;
 use crate::keys::{self, KeyCheck, KeyPurpose, PendingKey};
+use crate::places::{Picked, check_folder};
 use crate::seen::SeenFiles;
 use crate::settings::{Preferences, Settings, VaultEntry, WindowSize, hex, write_json};
 use crate::throttle::Throttle;
@@ -94,7 +95,7 @@ pub(crate) struct Open {
 
 enum State {
     Locked,
-    Creating { new: Box<NewVault>, entry: VaultEntry },
+    Creating { new: Box<NewVault>, entry: VaultEntry, backups: Option<Option<PathBuf>> },
     Recovering(Box<Recovery>),
     Open(Box<Open>),
 }
@@ -106,6 +107,11 @@ pub struct App {
     pub(crate) trouble: Option<Trouble>,
     pub(crate) picked_backup: Option<PathBuf>,
     pub(crate) notice: Option<Notice>,
+    pub(crate) setup: Picked,
+    /// Where the recovery key goes, if the user says so again.
+    pub(crate) held_sheet: Option<PathBuf>,
+    /// The file that the vault was moved away from, until the user decides about it.
+    pub(crate) moved_from: Option<PathBuf>,
     state: State,
     throttle: Throttle,
     last_input: Instant,
@@ -131,6 +137,9 @@ impl App {
             trouble: None,
             picked_backup: None,
             notice: None,
+            setup: Picked::default(),
+            held_sheet: None,
+            moved_from: None,
             state: State::Locked,
             throttle: Throttle::default(),
             last_input: Instant::now(),
@@ -210,10 +219,11 @@ impl App {
         if name.is_empty() || name.chars().count() > 60 || name.contains(char::is_control) {
             return Err(AppError::invalid("Give the vault a name of up to 60 characters."));
         }
-        let path = self.new_vault_path(name)?;
+        let path = self.new_vault_path(&self.setup_vault_folder(), name)?;
         let new = Box::new(NewVault::prepare(password, self.kdf())?);
         let entry = VaultEntry { name: name.into(), ..VaultEntry::new(path) };
-        self.enter(State::Creating { new, entry });
+        let backups = self.setup.backups.clone();
+        self.enter(State::Creating { new, entry, backups });
         Ok(())
     }
 
@@ -278,10 +288,20 @@ impl App {
                 None => Err(no_key()),
             };
         }
+        // The user has written the key down by now. A drive that is gone must not cost that work.
+        if let State::Creating { entry, backups, .. } = &self.state {
+            check_folder(entry.folder())?;
+            backups.iter().flatten().try_for_each(|folder| check_folder(folder))?;
+        }
         match std::mem::replace(&mut self.state, State::Locked) {
-            State::Creating { new, entry } => {
+            State::Creating { new, entry, backups } => {
                 let vault = new.confirm(&typed, &entry.path)?;
                 self.settings.select(entry);
+                if let Some(folder) = backups {
+                    self.settings.backup_folder = folder;
+                    self.trouble = None;
+                }
+                self.setup = Picked::default();
                 self.opened(vault, false)
             }
             State::Recovering(recovery) => {
@@ -305,6 +325,15 @@ impl App {
         self.touch();
     }
 
+    /// The file of the vault that the new recovery key is for.
+    pub(crate) fn pending_vault_path(&self) -> Result<&Path, AppError> {
+        self.pending_key()?;
+        match &self.state {
+            State::Creating { entry, .. } => Ok(&entry.path),
+            _ => Ok(&self.selected()?.path),
+        }
+    }
+
     // Locking
 
     /// Closes the vault. Returns whether there was anything to close.
@@ -312,6 +341,7 @@ impl App {
         let cancelled = self.pending_key().ok().map(|key| key.purpose);
         let was_locked = matches!(self.state, State::Locked);
         self.state = State::Locked;
+        (self.held_sheet, self.moved_from) = (None, None);
         if !was_locked {
             self.notice = Some(match cancelled {
                 Some(KeyPurpose::Create) => Notice::SetupCancelled,
@@ -469,11 +499,11 @@ impl App {
     }
 
     /// An unused file name for a vault called `name`.
-    pub(crate) fn new_vault_path(&self, name: &str) -> Result<PathBuf, AppError> {
+    pub(crate) fn new_vault_path(&self, folder: &Path, name: &str) -> Result<PathBuf, AppError> {
         let stem = file_stem(name);
         for number in 1..1000 {
             let number = if number == 1 { String::new() } else { format!(" {number}") };
-            let path = self.dirs.vaults().join(format!("{stem}{number}.yaksha"));
+            let path = folder.join(format!("{stem}{number}.yaksha"));
             if !path.try_exists().unwrap_or(true) {
                 return Ok(path);
             }
@@ -504,7 +534,7 @@ impl App {
         self.touch();
     }
 
-    fn record_seen(&self) {
+    pub(crate) fn record_seen(&self) {
         if let (Ok(open), Ok(entry)) = (self.open(), self.selected()) {
             open.vault.record_seen(&self.seen.at(&entry.path));
         }

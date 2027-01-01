@@ -1,5 +1,5 @@
 // Starts the real app on its own screen, message bus and home folder, and drives it as a user would.
-// Linux only: it needs WebKitWebDriver, Xvfb, dbus-run-session and xclip.
+// Linux only: it needs WebKitWebDriver, Xvfb, dbus-run-session, xclip and xdotool.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
@@ -19,7 +19,7 @@ const PICTURES = process.env.PICTURES;
 const WAIT = 20_000;
 
 export const PASSWORD = "made up words for tests";
-export { By, Key };
+export { By, error, Key };
 
 const freePort = () =>
   new Promise((resolve) => {
@@ -282,8 +282,12 @@ class App {
   async createVault(password = PASSWORD) {
     await this.fill("Master password", password);
     await this.fill("Type it again", password);
+    await this.press("Next: vault");
+    await this.press("Next: backups");
     await this.press("Next: recovery key");
-    return this.confirmKey();
+    const key = await this.confirmKey();
+    await this.openNewVault();
+    return key;
   }
 
   async confirmKey() {
@@ -294,8 +298,13 @@ class App {
     await this.press("I have it");
     await this.fill("Recovery key", key);
     await this.press("Finish");
-    await this.settled();
     return key;
+  }
+
+  /** The last step of setup. */
+  async openNewVault() {
+    await this.press("Open the vault");
+    await this.settled();
   }
 
   async unlock(password = PASSWORD) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { By, PASSWORD, start, steps } from "./app.mjs";
+import { By, error, PASSWORD, start, steps } from "./app.mjs";
 
 test("the vault locks by itself, and with the computer's screen", async (t) => {
   const app = await start(t);
@@ -58,11 +58,19 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
     await app.quit();
     await app.open();
     await app.see("Vault locked");
+    // The wrong guesses still make it wait, and the box can go at any moment once the password was taken.
     await app.wait(async () => {
-      await app.unlock(PASSWORD);
-      await app.driver.sleep(1500);
-      return (await app.driver.getPageSource()).includes("Vault unlocked");
-    }, 60_000);
+      if ((await app.driver.getPageSource()).includes("Vault unlocked")) return true;
+      try {
+        const field = await app.driver.findElement(By.css("input[type=password]"));
+        if (!(await field.getAttribute("value"))) await field.sendKeys(PASSWORD);
+        const button = await app.driver.findElement(By.xpath("//button[normalize-space(.)='Unlock']"));
+        if (await button.isEnabled()) await button.click();
+      } catch (cause) {
+        if (!(cause instanceof error.WebDriverError)) throw cause;
+      }
+      return false;
+    }, 60_000, "it did not unlock");
     await app.press("Settings");
     await app.press("Password and recovery");
     await app.fill("Current master password", PASSWORD);

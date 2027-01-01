@@ -74,6 +74,8 @@ the real app on Linux, in `apps/desktop/e2e`.
 | [ ] | Restore a backup on another computer. Pass: counts and contents match. | On one computer: `journey.test.mjs` | | | |
 | [ ] | Use the app with a screen reader: NVDA, VoiceOver or Orca. Pass: every control says what it does. | Rules a program can check: axe-core in the window tests | | | |
 | [ ] | Unlock and lock on your own desktop. Pass: while locked only the glass box shows, with your desktop around it, the window grows and shrinks around its middle without a white or coloured flash, and it can be moved by its top bar. Try it on each platform. | Size and position: `look.test.mjs` and `window.rs`. See-through: no | | | |
+| [ ] | Set up a vault with its file on one drive and its backups on another, and save the recovery key on a third. Pass: each file is where you chose, and nothing was written before you typed the key back. Try it on each platform. | On Linux: `places.test.mjs` | | | |
+| [ ] | Move the vault to a USB drive in Settings, and unplug the drive halfway through a second try. Pass: Yaksha always has a vault that opens. | Without a drive: `places.rs` | | | |
 | [ ] | Print the recovery key. Pass: only the key sheet is printed, and it is readable. | No | | | |
 
 ## Runs by Claude

@@ -31,6 +31,12 @@ test("everything works with the keyboard alone", async (t) => {
     await app.keys(PASSWORD);
     await tabTo(app, "Type it again");
     await app.keys(PASSWORD, Key.ENTER);
+    await app.see("Where should the vault live?");
+    await tabTo(app, "Next: backups");
+    await app.keys(Key.ENTER);
+    await app.see("Where should backups go?");
+    await tabTo(app, "Next: recovery key");
+    await app.keys(Key.ENTER);
     await app.find(By.css(".key-groups li"));
     const key = (await app.driver.executeScript(
       "return [...document.querySelectorAll('.scene .key-groups li')].map((li) => li.textContent)",
@@ -40,6 +46,8 @@ test("everything works with the keyboard alone", async (t) => {
     await app.find(By.css("textarea"));
     await app.keys(key);
     await app.see("14 of 14 groups right.");
+    await app.keys(Key.ENTER);
+    await app.see("“My vault” is ready");
     await app.keys(Key.ENTER);
     await app.see("Vault unlocked");
   });

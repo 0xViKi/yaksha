@@ -3,6 +3,7 @@ import type { Strength } from "./Strength";
 
 export type Generated = { text: string, 
 /**
- * How many equally likely results there are, as a power of two.
+ * How many equally likely results there are, as a power of two. Own words and letter case
+ * are not counted.
  */
 bits: number, strength: Strength, };

@@ -3,15 +3,17 @@
 //!
 //! The page never sends a file path: it names list entries, or asks for a file picker.
 
-use std::path::PathBuf;
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use yaksha_app::{
     AppError, BackupSource, BackupView, Browse, Code, Draft, Generated, GeneratorOptions, Health,
-    ItemView, KeyCheck, LockReason, PendingKey, Preferences, Query, Report, Saved, Status,
-    Strength, VersionView, What,
+    ItemView, KeyCheck, LockReason, PendingKey, Preferences, Query, Report, Saved, SetupPlaces,
+    SheetRisk, Status, Strength, VersionView, What,
 };
 use zeroize::Zeroizing;
 
@@ -74,12 +76,14 @@ impl AsArgument for Option<String> {
 forward! {
     select_vault(index: usize) -> ();
     forget_vault() -> ();
+    setup_places(name: String) -> SetupPlaces;
     create(name: String, password: Text) -> ();
     unlock(password: Text) -> ();
     recover(recovery_key: Text, new_password: Text) -> ();
     pending_key() -> PendingKey;
     check_key(typed: Text) -> KeyCheck;
     confirm_key(typed: Text) -> ();
+    remove_moved_file() -> ();
     accept_older_file() -> ();
     change_password(current: Text, new: Text, may_be_known: bool) -> bool;
     set_history_limit(limit: Option<u32>) -> ();
@@ -112,6 +116,11 @@ pub fn status(yaksha: State<'_, Yaksha>) -> Status {
 #[tauri::command(async)]
 pub fn cancel_key(yaksha: State<'_, Yaksha>) {
     yaksha.app().cancel_key();
+}
+
+#[tauri::command(async)]
+pub fn start_setup(yaksha: State<'_, Yaksha>) {
+    yaksha.app().start_setup();
 }
 
 /// The user moved the mouse or pressed a key.
@@ -210,10 +219,13 @@ pub fn pick_backup(handle: AppHandle, yaksha: State<'_, Yaksha>) -> bool {
     true
 }
 
+fn pick_folder(handle: &AppHandle, title: &str) -> Option<PathBuf> {
+    handle.dialog().file().set_title(title).blocking_pick_folder()?.into_path().ok()
+}
+
 #[tauri::command(async)]
 pub fn pick_backup_folder(handle: AppHandle, yaksha: State<'_, Yaksha>) -> Result<bool> {
-    let dialog = handle.dialog().file().set_title("Choose a folder for backups");
-    let folder = dialog.blocking_pick_folder().and_then(|folder| folder.into_path().ok());
+    let folder = pick_folder(&handle, "Choose a folder for backups");
     let Some(folder) = folder else { return Ok(false) };
     yaksha.app().set_backup_folder(Some(folder))?;
     Ok(true)
@@ -224,14 +236,60 @@ pub fn use_own_backup_folder(yaksha: State<'_, Yaksha>) -> Result<()> {
     yaksha.app().set_backup_folder(None)
 }
 
-/// Saves the recovery key where the user chooses. The file is not encrypted.
+/// Asks where a new vault or its backups go. Returns whether the user chose something.
 #[tauri::command(async)]
-pub fn save_recovery_sheet(handle: AppHandle, yaksha: State<'_, Yaksha>) -> Result<bool> {
+pub fn pick_setup_folder(
+    handle: AppHandle,
+    yaksha: State<'_, Yaksha>,
+    backups: bool,
+) -> Result<bool> {
+    let title =
+        if backups { "Choose a folder for backups" } else { "Choose a folder for the vault" };
+    let Some(folder) = pick_folder(&handle, title) else { return Ok(false) };
+    set_setup_folder(&yaksha, backups, Some(folder))?;
+    Ok(true)
+}
+
+/// Goes back to Yaksha's own folder.
+#[tauri::command(async)]
+pub fn reset_setup_folder(yaksha: State<'_, Yaksha>, backups: bool) -> Result<()> {
+    set_setup_folder(&yaksha, backups, None)
+}
+
+fn set_setup_folder(yaksha: &Yaksha, backups: bool, folder: Option<PathBuf>) -> Result<()> {
+    let mut app = yaksha.app();
+    if backups { app.set_setup_backups(folder) } else { app.set_setup_vault(folder) }
+}
+
+/// Copies the open vault to a folder that the user picks, and works with that file from then on.
+#[tauri::command(async)]
+pub fn move_vault(handle: AppHandle, yaksha: State<'_, Yaksha>) -> Result<bool> {
+    let folder = pick_folder(&handle, "Choose the new folder for the vault");
+    let Some(folder) = folder else { return Ok(false) };
+    yaksha.app().move_vault(&folder)?;
+    Ok(true)
+}
+
+/// Saves the recovery key where the user chooses. The file is not encrypted, so a place that
+/// gives it away comes back as a risk, and nothing is saved until the page asks again with
+/// `anyway`. Returns whether the file is saved.
+#[tauri::command(async)]
+pub fn save_recovery_sheet(
+    handle: AppHandle,
+    yaksha: State<'_, Yaksha>,
+    anyway: bool,
+) -> Result<(bool, Option<SheetRisk>)> {
     let PendingKey { vault_name, key, .. } = yaksha.app().pending_key()?;
-    let dialog = handle.dialog().file().set_title("Save the recovery key");
-    let dialog = dialog.set_file_name("Yaksha recovery key.txt");
-    let file = dialog.blocking_save_file().and_then(|file| file.into_path().ok());
-    let Some(file) = file else { return Ok(false) };
+    if !anyway {
+        let dialog = handle.dialog().file().set_title("Save the recovery key");
+        let dialog = dialog.set_file_name("Yaksha recovery key.txt");
+        let file = dialog.blocking_save_file().and_then(|file| file.into_path().ok());
+        let Some(file) = file else { return Ok((false, None)) };
+        if let Some(risk) = yaksha.app().hold_sheet(file)? {
+            return Ok((false, Some(risk)));
+        }
+    }
+    let Some(file) = yaksha.app().held_sheet() else { return Ok((false, None)) };
     let sheet = Zeroizing::new(format!(
         "Yaksha recovery key\n\nVault: {vault_name}\n\n{}\n\n\
          Anyone with this key and the vault file can open the vault.\n\
@@ -240,9 +298,24 @@ pub fn save_recovery_sheet(handle: AppHandle, yaksha: State<'_, Yaksha>) -> Resu
          A newer recovery key for this vault replaces this one.\n",
         key.as_str()
     ));
-    std::fs::write(file, sheet.as_bytes())
+    write_private(&file, sheet.as_bytes())
         .map_err(|_| AppError::new(Code::Other, "Yaksha couldn't save the file there."))?;
-    Ok(true)
+    Ok((true, None))
+}
+
+/// The user agreed to replace an existing file in the system's window. Other users of the
+/// computer can't read the new one.
+fn write_private(file: &Path, content: &[u8]) -> std::io::Result<()> {
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(file)?;
+    // A file that was there already keeps its own mode otherwise.
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    file.write_all(content)?;
+    file.sync_all()
 }
 
 /// Opens the system's print window. The page prints only the recovery sheet.

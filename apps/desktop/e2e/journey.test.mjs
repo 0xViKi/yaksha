@@ -16,13 +16,24 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
     await app.fill("Master password", "short");
     await app.fill("Type it again", "short");
     await app.see("Use at least 12 characters.");
-    const next = await app.driver.findElement(By.xpath("//button[normalize-space(.)='Next: recovery key']"));
+    const next = await app.driver.findElement(By.xpath("//button[normalize-space(.)='Next: vault']"));
     assert.equal(await next.isEnabled(), false);
   });
 
   await step("the recovery key must be typed back correctly", async () => {
     await app.fill("Master password", PASSWORD);
     await app.fill("Type it again", PASSWORD);
+    await app.press("Next: vault");
+    await app.see("Where should the vault live?");
+    await app.see("My vault.yaksha");
+    await app.accessible("1-where-vault");
+    await app.press("Back");
+    await app.fill("Vault name", "Family");
+    await app.press("Next: vault");
+    await app.see("Family.yaksha");
+    await app.press("Next: backups");
+    await app.see("The vault and its backups are on the same disk.");
+    await app.accessible("1-where-backups");
     await app.press("Next: recovery key");
     await app.see("Your recovery key");
     await app.find(By.css(".key-groups li"));
@@ -34,6 +45,9 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
     await app.press("Show the key again");
     recoveryKey = await app.confirmKey();
     assert.match(recoveryKey, /^([0-9A-Z]{4}-){13}[0-9A-Z]{4}$/);
+    await app.see("“Family” is ready");
+    await app.accessible("3-ready");
+    await app.openNewVault();
   });
 
   await step("an empty vault says what to do", async () => {
@@ -149,7 +163,7 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
 
   await step("a backup is made and proves that it works", async () => {
     await app.press("Settings");
-    for (const [i, name] of ["Look", "Locking", "Copying and privacy", "Password and recovery", "Older versions", "Keys", "About", "Backups"].entries()) {
+    for (const [i, name] of ["Look", "Locking", "Copying and privacy", "Vault file", "Password and recovery", "Older versions", "Keys", "About", "Backups"].entries()) {
       await app.press(name);
       await app.accessible(`10-settings-${i}`);
     }
