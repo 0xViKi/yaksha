@@ -1,0 +1,279 @@
+//! What the page may ask for. Each command runs away from the window's thread, because checking
+//! a password takes about a second.
+//!
+//! The page never sends a file path: it names list entries, or asks for a file picker.
+
+use std::path::PathBuf;
+
+use tauri::{AppHandle, State, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+use yaksha_app::{
+    AppError, BackupSource, BackupView, Browse, Code, Draft, Generated, GeneratorOptions, ItemView,
+    KeyCheck, LockReason, PendingKey, Preferences, Query, Report, Saved, Status, Strength,
+    VersionView,
+};
+use zeroize::Zeroizing;
+
+use crate::Yaksha;
+
+type Result<T> = std::result::Result<T, AppError>;
+type Text = Zeroizing<String>;
+
+/// Commands that only pass their arguments to the method of the same name.
+macro_rules! forward {
+    ($($name:ident($($arg:ident: $type:ty),*) -> $out:ty;)*) => {
+        $(
+            #[tauri::command(async)]
+            pub fn $name(yaksha: State<'_, Yaksha>, $($arg: $type),*) -> Result<$out> {
+                yaksha.app().$name($($arg.as_argument()),*)
+            }
+        )*
+    };
+}
+
+/// Lends text as text, and passes everything else as it is.
+trait AsArgument {
+    type Out<'a>
+    where
+        Self: 'a;
+    fn as_argument(&self) -> Self::Out<'_>;
+}
+
+macro_rules! lent {
+    ($($type:ty => $out:ty),* $(,)?) => {
+        $(impl AsArgument for $type {
+            type Out<'a> = &'a $out;
+            fn as_argument(&self) -> &$out {
+                self
+            }
+        })*
+    };
+}
+macro_rules! copied {
+    ($($type:ty),*) => {
+        $(impl AsArgument for $type {
+            type Out<'a> = $type;
+            fn as_argument(&self) -> $type {
+                *self
+            }
+        })*
+    };
+}
+lent!(String => str, Text => str, Query => Query, Draft => Draft, BackupSource => BackupSource);
+copied!(bool, usize, u32, Option<u32>);
+
+impl AsArgument for Option<String> {
+    type Out<'a> = Option<&'a str>;
+    fn as_argument(&self) -> Option<&str> {
+        self.as_deref()
+    }
+}
+
+forward! {
+    select_vault(index: usize) -> ();
+    forget_vault() -> ();
+    create(name: String, password: Text) -> ();
+    unlock(password: Text) -> ();
+    recover(recovery_key: Text, new_password: Text) -> ();
+    pending_key() -> PendingKey;
+    check_key(typed: Text) -> KeyCheck;
+    confirm_key(typed: Text) -> ();
+    accept_older_file() -> ();
+    change_password(current: Text, new: Text, may_be_known: bool) -> bool;
+    set_history_limit(limit: Option<u32>) -> ();
+    browse(query: Query) -> Browse;
+    item(id: String, revision: Option<u32>) -> ItemView;
+    reveal(id: String, revision: Option<u32>, field: usize) -> Text;
+    edit(id: String) -> Draft;
+    save(draft: Draft) -> Saved;
+    set_favourite(id: String, favourite: bool) -> ();
+    trash(id: String) -> ();
+    untrash(id: String) -> ();
+    delete_forever(id: String, password: Text) -> ();
+    history(id: String) -> Vec<VersionView>;
+    restore_version(id: String, revision: u32) -> ();
+    create_folder(name: String, parent: Option<String>) -> String;
+    rename_folder(id: String, name: String) -> ();
+    delete_folder(id: String) -> ();
+    backup_now() -> Report;
+    backups() -> Vec<BackupView>;
+    test_backup(source: BackupSource, secret: Text, recovery_key: bool) -> Report;
+    restore_backup(source: BackupSource, secret: Text, recovery_key: bool) -> Report;
+}
+
+#[tauri::command(async)]
+pub fn status(yaksha: State<'_, Yaksha>) -> Status {
+    yaksha.app().status()
+}
+
+#[tauri::command(async)]
+pub fn cancel_key(yaksha: State<'_, Yaksha>) {
+    yaksha.app().cancel_key();
+}
+
+/// The user moved the mouse or pressed a key.
+#[tauri::command(async)]
+pub fn touch(yaksha: State<'_, Yaksha>) {
+    yaksha.app().touch();
+}
+
+#[tauri::command(async)]
+pub fn lock(handle: AppHandle) {
+    crate::lock(&handle, LockReason::User);
+}
+
+#[tauri::command(async)]
+pub fn update_preferences(
+    yaksha: State<'_, Yaksha>,
+    window: WebviewWindow,
+    preferences: Preferences,
+) -> Result<()> {
+    let hide = preferences.block_screenshots;
+    yaksha.app().update_preferences(preferences)?;
+    let _ = window.set_content_protected(hide);
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn generate(options: GeneratorOptions) -> Result<Generated> {
+    yaksha_app::generate(&options)
+}
+
+#[tauri::command(async)]
+pub fn strength(password: Text) -> Strength {
+    yaksha_app::strength(&password)
+}
+
+// Copying. Each returns the seconds until the clipboard is cleared.
+
+#[tauri::command(async)]
+pub fn copy_field(
+    yaksha: State<'_, Yaksha>,
+    id: String,
+    revision: Option<u32>,
+    field: usize,
+) -> Result<Option<u32>> {
+    let text = yaksha.app().reveal(&id, revision, field)?;
+    yaksha.copy(text)
+}
+
+/// For text that the page already shows, such as a username or a generated password.
+#[tauri::command(async)]
+pub fn copy_text(yaksha: State<'_, Yaksha>, text: Text) -> Result<Option<u32>> {
+    yaksha.copy(text)
+}
+
+// Files, which only the user picks
+
+fn pick_file(handle: &AppHandle, title: &str) -> Option<PathBuf> {
+    let dialog = handle.dialog().file().set_title(title).add_filter("Yaksha vault", &["yaksha"]);
+    dialog.blocking_pick_file()?.into_path().ok()
+}
+
+#[tauri::command(async)]
+pub fn pick_vault(handle: AppHandle, yaksha: State<'_, Yaksha>) -> Result<bool> {
+    let Some(path) = pick_file(&handle, "Open a Yaksha vault") else { return Ok(false) };
+    yaksha.app().add_vault(path)?;
+    Ok(true)
+}
+
+#[tauri::command(async)]
+pub fn pick_backup(handle: AppHandle, yaksha: State<'_, Yaksha>) -> bool {
+    let Some(path) = pick_file(&handle, "Choose a backup") else { return false };
+    yaksha.app().pick_backup(path);
+    true
+}
+
+#[tauri::command(async)]
+pub fn pick_backup_folder(handle: AppHandle, yaksha: State<'_, Yaksha>) -> Result<bool> {
+    let dialog = handle.dialog().file().set_title("Choose a folder for backups");
+    let folder = dialog.blocking_pick_folder().and_then(|folder| folder.into_path().ok());
+    let Some(folder) = folder else { return Ok(false) };
+    yaksha.app().set_backup_folder(Some(folder))?;
+    Ok(true)
+}
+
+#[tauri::command(async)]
+pub fn use_own_backup_folder(yaksha: State<'_, Yaksha>) -> Result<()> {
+    yaksha.app().set_backup_folder(None)
+}
+
+/// Saves the recovery key where the user chooses. The file is not encrypted.
+#[tauri::command(async)]
+pub fn save_recovery_sheet(handle: AppHandle, yaksha: State<'_, Yaksha>) -> Result<bool> {
+    let PendingKey { vault_name, key, .. } = yaksha.app().pending_key()?;
+    let dialog = handle.dialog().file().set_title("Save the recovery key");
+    let dialog = dialog.set_file_name("Yaksha recovery key.txt");
+    let file = dialog.blocking_save_file().and_then(|file| file.into_path().ok());
+    let Some(file) = file else { return Ok(false) };
+    let sheet = Zeroizing::new(format!(
+        "Yaksha recovery key\n\nVault: {vault_name}\n\n{}\n\n\
+         Anyone with this key and the vault file can open the vault.\n\
+         Keep it away from the computer, such as on a USB stick in a safe place.\n\
+         To use it, choose “Forgot your password?” on the lock screen.\n\
+         A newer recovery key for this vault replaces this one.\n",
+        key.as_str()
+    ));
+    std::fs::write(file, sheet.as_bytes())
+        .map_err(|_| AppError::new(Code::Other, "Yaksha couldn't save the file there."))?;
+    Ok(true)
+}
+
+/// Opens the system's print window. The page prints only the recovery sheet.
+#[tauri::command]
+pub fn print_recovery_sheet(window: WebviewWindow) -> Result<()> {
+    window.print().map_err(|_| AppError::new(Code::Other, "Yaksha couldn't print this."))
+}
+
+// Leaving the app
+
+/// Opens an item's website in the browser. Only web addresses are allowed, because other kinds
+/// can start programs.
+#[tauri::command(async)]
+pub fn open_website(
+    handle: AppHandle,
+    yaksha: State<'_, Yaksha>,
+    id: String,
+    index: usize,
+) -> Result<()> {
+    let item = yaksha.app().item(&id, None)?;
+    let url = item.urls.get(index).and_then(|url| web_address(url));
+    let refused = || AppError::new(Code::Invalid, "This isn't a web address.");
+    let opened = handle.opener().open_url(url.ok_or_else(refused)?, None::<&str>);
+    opened.map_err(|_| AppError::new(Code::Other, "Yaksha couldn't open your browser."))
+}
+
+fn web_address(text: &str) -> Option<String> {
+    let text = text.trim();
+    let whole = if text.contains("://") { text.to_owned() } else { format!("https://{text}") };
+    let url = tauri::Url::parse(&whole).ok()?;
+    (matches!(url.scheme(), "http" | "https") && url.has_host()).then(|| url.into())
+}
+
+/// Shows the vault file or the backups in the system's file manager.
+#[tauri::command(async)]
+pub fn show_files(handle: AppHandle, yaksha: State<'_, Yaksha>, backups: bool) -> Result<()> {
+    let status = yaksha.app().status();
+    let result = if backups {
+        handle.opener().open_path(status.backup.folder, None::<&str>)
+    } else {
+        let vault = status.vaults.get(status.current as usize);
+        handle.opener().reveal_item_in_dir(vault.map_or("", |vault| vault.location.as_str()))
+    };
+    result.map_err(|_| AppError::new(Code::Other, "Yaksha couldn't open that folder."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::web_address;
+
+    #[test]
+    fn only_web_addresses_open() {
+        assert_eq!(web_address("example.test").as_deref(), Some("https://example.test/"));
+        assert_eq!(web_address(" http://a.test/x ").as_deref(), Some("http://a.test/x"));
+        for bad in ["", "file:///etc/passwd", "javascript:alert(1)", "smb://host/x", "://", "a b"] {
+            assert_eq!(web_address(bad), None, "{bad}");
+        }
+    }
+}

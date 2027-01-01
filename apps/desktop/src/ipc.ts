@@ -1,0 +1,88 @@
+// The commands of the Rust side, with their types. See src-tauri/src/commands.rs.
+import { invoke } from "@tauri-apps/api/core";
+
+import type { AppError } from "./bindings/AppError";
+import type { BackupSource } from "./bindings/BackupSource";
+import type { BackupView } from "./bindings/BackupView";
+import type { Browse } from "./bindings/Browse";
+import type { Draft } from "./bindings/Draft";
+import type { Generated } from "./bindings/Generated";
+import type { GeneratorOptions } from "./bindings/GeneratorOptions";
+import type { ItemView } from "./bindings/ItemView";
+import type { KeyCheck } from "./bindings/KeyCheck";
+import type { PendingKey } from "./bindings/PendingKey";
+import type { Preferences } from "./bindings/Preferences";
+import type { Query } from "./bindings/Query";
+import type { Report } from "./bindings/Report";
+import type { Saved } from "./bindings/Saved";
+import type { Status } from "./bindings/Status";
+import type { Strength } from "./bindings/Strength";
+import type { VersionView } from "./bindings/VersionView";
+
+type Secret = { source: BackupSource; secret: string; recoveryKey: boolean };
+type None = Record<never, never>;
+
+type Commands = {
+  status: [None, Status];
+  touch: [None, null];
+  lock: [None, null];
+  select_vault: [{ index: number }, null];
+  forget_vault: [None, null];
+  pick_vault: [None, boolean];
+  create: [{ name: string; password: string }, null];
+  unlock: [{ password: string }, null];
+  recover: [{ recoveryKey: string; newPassword: string }, null];
+  pending_key: [None, PendingKey];
+  check_key: [{ typed: string }, KeyCheck];
+  confirm_key: [{ typed: string }, null];
+  cancel_key: [None, null];
+  save_recovery_sheet: [None, boolean];
+  print_recovery_sheet: [None, null];
+  accept_older_file: [None, null];
+  change_password: [{ current: string; new: string; mayBeKnown: boolean }, boolean];
+  set_history_limit: [{ limit: number | null }, null];
+  update_preferences: [{ preferences: Preferences }, null];
+  browse: [{ query: Query }, Browse];
+  item: [{ id: string; revision: number | null }, ItemView];
+  reveal: [{ id: string; revision: number | null; field: number }, string];
+  edit: [{ id: string }, Draft];
+  save: [{ draft: Draft }, Saved];
+  set_favourite: [{ id: string; favourite: boolean }, null];
+  trash: [{ id: string }, null];
+  untrash: [{ id: string }, null];
+  delete_forever: [{ id: string; password: string }, null];
+  history: [{ id: string }, VersionView[]];
+  restore_version: [{ id: string; revision: number }, null];
+  create_folder: [{ name: string; parent: string | null }, string];
+  rename_folder: [{ id: string; name: string }, null];
+  delete_folder: [{ id: string }, null];
+  generate: [{ options: GeneratorOptions }, Generated];
+  strength: [{ password: string }, Strength];
+  copy_field: [{ id: string; revision: number | null; field: number }, number | null];
+  copy_text: [{ text: string }, number | null];
+  open_website: [{ id: string; index: number }, null];
+  backup_now: [None, Report];
+  backups: [None, BackupView[]];
+  pick_backup: [None, boolean];
+  pick_backup_folder: [None, boolean];
+  use_own_backup_folder: [None, null];
+  test_backup: [Secret, Report];
+  restore_backup: [Secret, Report];
+  show_files: [{ backups: boolean }, null];
+};
+
+/** Runs a command. It rejects with an `AppError`. */
+export function call<K extends keyof Commands>(
+  name: K,
+  ...args: None extends Commands[K][0] ? [] : [Commands[K][0]]
+): Promise<Commands[K][1]> {
+  return invoke(name, args[0] ?? {});
+}
+
+export function asError(error: unknown): AppError {
+  if (error && typeof error === "object" && "message" in error && "code" in error) {
+    return error as AppError;
+  }
+  // Nothing of the cause is shown, because it could hold what the user typed.
+  return { code: "other", message: "Something went wrong. Try again.", wait: null };
+}

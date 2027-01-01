@@ -1,0 +1,40 @@
+//! Everything the desktop app does, apart from drawing it.
+//!
+//! One [`App`] owns the open vault, the timers and the settings. The window only calls its
+//! methods. This crate is unaudited: use test data only.
+#![forbid(unsafe_code)]
+
+mod app;
+mod backup;
+mod error;
+mod generator;
+mod items;
+mod keys;
+mod seen;
+mod settings;
+mod throttle;
+mod view;
+
+pub use app::{App, CopyText, Dirs, LockReason, Notice, Screen, Status, VaultView};
+pub use backup::{BackupKind, BackupSource, BackupStatus, BackupView, Report};
+pub use error::{AppError, Code};
+pub use generator::{Generated, GeneratorOptions, Strength, generate, strength};
+pub use keys::{GroupCheck, KeyCheck, KeyPurpose, PendingKey};
+pub use settings::{Preferences, Theme};
+pub use view::{
+    Browse, Counts, Draft, DraftField, FieldView, FolderView, ItemView, Query, Row, Saved, TagView,
+    VersionView, View,
+};
+
+/// Derives the TypeScript type when tests run.
+macro_rules! page_types {
+    ($($(#[$meta:meta])* $vis:vis $kind:ident $name:ident $body:tt)*) => {
+        $(
+            $(#[$meta])*
+            #[cfg_attr(test, derive(ts_rs::TS))]
+            #[cfg_attr(test, ts(export, export_to = "../../../apps/desktop/src/bindings/"))]
+            $vis $kind $name $body
+        )*
+    };
+}
+pub(crate) use page_types;

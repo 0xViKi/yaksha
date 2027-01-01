@@ -1,0 +1,189 @@
+import { Copy, ExternalLink, Eye, EyeOff, Folder, Pencil, RotateCcw, Star, Tag, Trash2 } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+
+import type { FolderView } from "../bindings/FolderView";
+import type { ItemView } from "../bindings/ItemView";
+import { count, day } from "../format";
+import { asError, call } from "../ipc";
+import { Button, Dialog, Form, IconButton, Message, PasswordField, StrengthMeter, useAction, useCopy, useToast } from "../ui";
+import { History } from "./History";
+import { folderOptions } from "./Sidebar";
+import { fieldLabel } from "./types";
+
+export function Detail(
+  { id, changes, folders, hideAfter, changed, edit, close }: {
+    id: string;
+    changes: number;
+    folders: FolderView[];
+    hideAfter: number;
+    changed: () => void;
+    edit: () => void;
+    /** Closes this item, unless another one is open by now. */
+    close: (id: string) => void;
+  },
+) {
+  const [item, setItem] = useState<ItemView | null>(null);
+  const [history, setHistory] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const { run, busy, errorMessage } = useAction();
+  const toast = useToast();
+  useEffect(() => void run(async () => setItem(await call("item", { id, revision: null }))), [id, changes, run]);
+  if (!item) return errorMessage;
+
+  const act = (action: () => Promise<unknown>, done: string) => run(async () => {
+    await action();
+    toast(done);
+    changed();
+    close(id);
+  });
+  const place = folderOptions(folders, "").find(([folder]) => folder === item.folder)?.[1];
+  return (
+    <>
+      <div className="detail-head">
+        <div>
+          <h1>{item.title}</h1>
+          {item.urls.map((url, index) => (
+            <button key={url} type="button" className="website" title="Open in your browser"
+              onClick={() => call("open_website", { id, index }).catch((error) => toast(asError(error).message))}>
+              {url}<ExternalLink size={16} aria-hidden />
+            </button>
+          ))}
+        </div>
+        {item.trashed === null ? (
+          <>
+            <IconButton icon={Star} filled={item.favourite} aria-pressed={item.favourite} label="Favourite"
+              onClick={() => run(async () => {
+                await call("set_favourite", { id, favourite: !item.favourite });
+                changed();
+              })} />
+            <IconButton icon={Trash2} label="Move to Trash" disabled={busy}
+              onClick={() => act(() => call("trash", { id }), `“${item.title}” is in Trash.`)} />
+            <Button kind="primary" icon={Pencil} onClick={edit}>Edit</Button>
+          </>
+        ) : (
+          <>
+            <Button kind="danger" onClick={() => setDeleting(true)}>Delete forever</Button>
+            <Button kind="primary" icon={RotateCcw} busy={busy}
+              onClick={() => act(() => call("untrash", { id }), `“${item.title}” is back in your vault.`)}>Put back</Button>
+          </>
+        )}
+      </div>
+      {errorMessage}
+      {item.trashed !== null && <Message kind="info">In Trash since {day(item.trashed)}.</Message>}
+      <ItemFields item={item} hideAfter={hideAfter} />
+      <div className="facts">
+        {item.strength && <div className="inner"><span>Password strength</span><StrengthMeter strength={item.strength} /></div>}
+        <div className="inner">
+          <span>Last changed</span>
+          <strong>{day(item.modified)}</strong>
+          {item.versions > 1 && (
+            <Button kind="link" onClick={() => setHistory(true)}>See {count(item.versions - 1, "older version")}</Button>
+          )}
+        </div>
+      </div>
+      {(place || item.tags.length > 0) && (
+        <p className="places">
+          {place && <span><Folder size={16} aria-hidden /><span className="only-heard">Folder: </span>{place}</span>}
+          {item.tags.map((tag) => <span key={tag}><Tag size={16} aria-hidden /><span className="only-heard">Tag: </span>{tag}</span>)}
+        </p>
+      )}
+      {history && (
+        <History id={id} title={item.title} canRestore={item.trashed === null} hideAfter={hideAfter}
+          onClose={() => setHistory(false)} changed={changed} />
+      )}
+      {deleting && <DeleteForever item={item} onClose={() => setDeleting(false)} done={() => {
+        changed();
+        close(id);
+      }} />}
+    </>
+  );
+}
+
+/** Username, fields and notes of one version. */
+export function ItemFields({ item, hideAfter }: { item: ItemView; hideAfter: number }) {
+  const copy = useCopy();
+  const plain = (label: string, text: string) => (
+    <FieldRow key={label} label={label} value={text}>
+      <IconButton icon={Copy} label={`Copy ${label.toLowerCase()}`} onClick={() => copy(label, () => call("copy_text", { text }))} />
+    </FieldRow>
+  );
+  return (
+    <div className="fields">
+      {item.username && plain("Username", item.username)}
+      {item.fields.map((field, index) => {
+        const label = fieldLabel(field.name);
+        return field.value === null
+          ? <ConcealedRow key={index} item={item} index={index} label={label} hideAfter={hideAfter} />
+          : plain(label, field.value);
+      })}
+      {item.notes && (
+        <section className="notes">
+          <h2>Notes</h2>
+          <p>{item.notes}</p>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function FieldRow({ label, value, children }: { label: string; value: ReactNode; children: ReactNode }) {
+  return (
+    <div className="inner field-row">
+      <div><span>{label}</span><div className="value">{value}</div></div>
+      {children}
+    </div>
+  );
+}
+
+function ConcealedRow({ item, index, label, hideAfter }: { item: ItemView; index: number; label: string; hideAfter: number }) {
+  const [shown, setShown] = useState<string | null>(null);
+  const copy = useCopy();
+  const toast = useToast();
+  const where = { id: item.id, revision: item.revision, field: index };
+  useEffect(() => {
+    if (shown === null) return;
+    const timer = setTimeout(() => setShown(null), hideAfter * 1000);
+    return () => clearTimeout(timer);
+  }, [shown, hideAfter]);
+  const toggle = async () => {
+    if (shown !== null) return setShown(null);
+    try {
+      setShown(await call("reveal", where));
+    } catch (error) {
+      toast(asError(error).message);
+    }
+  };
+  return (
+    <FieldRow label={label} value={shown === null
+      ? <span className="dots" role="img" aria-label="Hidden">••••••••••••</span>
+      : <span className="shown-secret">{shown}</span>}>
+      <IconButton icon={shown === null ? Eye : EyeOff} label={`${shown === null ? "Show" : "Hide"} ${label.toLowerCase()}`}
+        onClick={() => void toggle()} />
+      <IconButton icon={Copy} label={`Copy ${label.toLowerCase()}`} onClick={() => copy(label, () => call("copy_field", where))} />
+    </FieldRow>
+  );
+}
+
+function DeleteForever({ item, onClose, done }: { item: ItemView; onClose: () => void; done: () => void }) {
+  const [password, setPassword] = useState("");
+  const { run, busy, blocked, errorMessage } = useAction();
+  const toast = useToast();
+  return (
+    <Dialog title={`Delete “${item.title}” forever?`} onClose={onClose}>
+      <p>This removes the item and its older versions from the vault. It cannot be undone. Backups made before now still contain it.</p>
+      <Form onSubmit={() => run(async () => {
+        await call("delete_forever", { id: item.id, password });
+        toast(`“${item.title}” is deleted.`);
+        onClose();
+        done();
+      })}>
+        <PasswordField label="Master password" value={password} autoFocus onChange={(event) => setPassword(event.target.value)} />
+        {errorMessage}
+        <footer>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button kind="danger" type="submit" busy={busy} disabled={blocked || !password}>Delete forever</Button>
+        </footer>
+      </Form>
+    </Dialog>
+  );
+}

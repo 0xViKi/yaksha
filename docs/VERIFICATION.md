@@ -59,6 +59,22 @@ Steps are in [scripts/forensics](../scripts/forensics/README.md).
 | [ ] | Dump memory after locking, 20 times, and search for markers and the test vault's keys. Pass: no hits; any hit is investigated and documented. | Part of it, on Linux: `closed_secrets_are_not_left_in_memory` | | | |
 | [ ] | Check swap, hibernation files and crash dumps on each platform. Record what remains as a known limit. | No | | | |
 
+## Desktop app
+
+From the [desktop app design](superpowers/specs/2027-01-01-desktop-app-design.md). "Window tests" drive
+the real app on Linux, in `apps/desktop/e2e`.
+
+| Done | Check | Automated | Date | Platform | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| [ ] | Someone who has not seen Yaksha creates, uses, locks and recovers a vault without help. Pass: no questions asked. | The steps, not the person: `journey.test.mjs` | | | |
+| [ ] | Put the computer to sleep with the vault open. Pass: locked when it wakes. Try it on each platform. | No. `linux.rs` covers the screen lock signal | | | |
+| [ ] | Lock the computer's screen. Pass: the vault is locked. Try it on each platform and Linux desktop you use. | `locking.test.mjs`, with one kind of signal | | | |
+| [ ] | Copy a password and wait. Pass: nothing to paste after 10 seconds, and nothing in the clipboard history. | Clearing: `journey.test.mjs`. History: no | | | |
+| [ ] | Keep backups on a USB drive, unplug it, and change an item. Pass: a warning, and the change is saved. | `backups.rs` | | | |
+| [ ] | Restore a backup on another computer. Pass: counts and contents match. | On one computer: `journey.test.mjs` | | | |
+| [ ] | Use the app with a screen reader: NVDA, VoiceOver or Orca. Pass: every control says what it does. | Rules a program can check: axe-core in the window tests | | | |
+| [ ] | Print the recovery key. Pass: only the key sheet is printed, and it is readable. | No | | | |
+
 ## Runs by Claude
 
 These do not replace V's own checks.
@@ -73,3 +89,5 @@ These do not replace V's own checks.
 - 1 January 2027, Linux x86-64, 10,000 items: 1 ms to save, 24 ms to search, and about 0.2 seconds to open
   with the smallest allowed password settings. `cargo run --release -p yaksha-vault --example timing`
   repeats this.
+- 1 January 2027, Linux x86-64, desktop app with 10,000 items: 0.13 seconds to list all of them, and about
+  0.35 seconds to type a search and see its result.
