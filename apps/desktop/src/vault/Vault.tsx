@@ -59,6 +59,9 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
     setPanel(next);
     setMenu(false);
   });
+  /** Called after an item is moved or deleted. By then the user may have opened something else. */
+  const closeItem = (id: string) =>
+    setPanel((panel) => (panel.kind === "item" && panel.id === id ? { kind: "item", id: null } : panel));
   const choose = (next: View) => leave(() => {
     setUnsaved(false);
     setView(next);
@@ -132,7 +135,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
               ) : panel.id ? (
                 <Detail key={panel.id} id={panel.id} changes={changes} folders={browse?.folders ?? []}
                   hideAfter={status.preferences.hide_secrets_after} changed={changed}
-                  edit={() => show({ kind: "edit", id: panel.id })} close={() => show({ kind: "item", id: null })} />
+                  edit={() => show({ kind: "edit", id: panel.id })} close={closeItem} />
               ) : (
                 <Empty browse={browse} create={() => show({ kind: "edit", id: null })} />
               )}

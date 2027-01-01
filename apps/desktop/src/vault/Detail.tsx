@@ -18,7 +18,8 @@ export function Detail(
     hideAfter: number;
     changed: () => void;
     edit: () => void;
-    close: () => void;
+    /** Closes this item, unless another one is open by now. */
+    close: (id: string) => void;
   },
 ) {
   const [item, setItem] = useState<ItemView | null>(null);
@@ -33,7 +34,7 @@ export function Detail(
     await action();
     toast(done);
     changed();
-    close();
+    close(id);
   });
   const place = folderOptions(folders, "").find(([folder]) => folder === item.folder)?.[1];
   return (
@@ -92,7 +93,7 @@ export function Detail(
       )}
       {deleting && <DeleteForever item={item} onClose={() => setDeleting(false)} done={() => {
         changed();
-        close();
+        close(id);
       }} />}
     </>
   );
