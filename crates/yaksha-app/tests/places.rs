@@ -41,8 +41,9 @@ fn setup_uses_the_picked_folders() {
     app.confirm_key(&key).unwrap();
     assert_eq!(names(&vaults), ["Home.yaksha"]);
     assert!(home.files("data/vaults").is_empty());
-    app.backup_now().unwrap();
-    assert_eq!(names(&backups).len(), 1);
+    let job = app.backup_tick(0).unwrap();
+    app.sent(job.run(), 0);
+    assert_eq!(names(&backups).len(), 2, "the history and a full copy");
 
     drop(app);
     let mut app = home.start();

@@ -13,11 +13,18 @@ libfuzzer-sys = "0.4"
 serde_json = "1"
 tempfile = "3"
 yaksha-crypto = { path = "../crates/yaksha-crypto", features = ["test-vectors"] }
+yaksha-history = { path = "../crates/yaksha-history" }
 yaksha-vault = { path = "../crates/yaksha-vault", features = ["test-hooks"] }
 
 [[bin]]
 name = "open_vault"
 path = "fuzz_targets/open_vault.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "open_history"
+path = "fuzz_targets/open_history.rs"
 test = false
 doc = false
 

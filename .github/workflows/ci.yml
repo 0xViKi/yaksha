@@ -132,7 +132,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [open_vault, unpad, recovery_key]
+        target: [open_vault, open_history, unpad, recovery_key]
     env:
       RUSTUP_TOOLCHAIN: nightly-2026-12-31
     steps:

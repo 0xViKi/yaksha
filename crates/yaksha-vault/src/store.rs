@@ -352,7 +352,7 @@ impl Store {
 /// Copies a closed vault byte for byte to a new file, without opening it as a database.
 ///
 /// If a save was interrupted, its journal comes along, so that the copy can be repaired.
-pub(crate) fn duplicate_file(from: &Path, to: &Path) -> Result<(), StoreError> {
+pub fn duplicate_file(from: &Path, to: &Path) -> Result<(), StoreError> {
     let claim = Claim::take(from)?;
     check_header(&claim, from, APPLICATION_ID, USER_VERSION, USER_VERSION)?;
     new_file(to, |to| {

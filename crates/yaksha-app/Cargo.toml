@@ -16,6 +16,7 @@ tempfile.workspace = true
 thiserror.workspace = true
 time.workspace = true
 yaksha-crypto.workspace = true
+yaksha-history.workspace = true
 yaksha-vault.workspace = true
 zeroize.workspace = true
 zxcvbn.workspace = true

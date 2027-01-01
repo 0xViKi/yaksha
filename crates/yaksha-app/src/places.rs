@@ -86,7 +86,7 @@ impl App {
     fn setup_backup_folder(&self) -> PathBuf {
         match &self.setup.backups {
             Some(picked) => picked.clone().unwrap_or_else(|| self.dirs.backups()),
-            None => self.backup_folder(),
+            None => self.settings.places.first().cloned().unwrap_or_else(|| self.dirs.backups()),
         }
     }
 
@@ -94,12 +94,15 @@ impl App {
     pub fn hold_sheet(&mut self, file: PathBuf) -> Result<Option<SheetRisk>, AppError> {
         let creating = self.pending_key()?.purpose == KeyPurpose::Create;
         let vault = self.pending_vault_path()?.to_path_buf();
-        let backups = if creating { self.setup_backup_folder() } else { self.backup_folder() };
+        let mut backups = self.place_folders();
+        if creating {
+            backups.push(self.setup_backup_folder());
+        }
         let parent = |path: &Path| real(path.parent().unwrap_or(path));
         let (folder, vault) = (parent(&file), parent(&vault));
         let risk = if folder == vault {
             Some(SheetRisk::BesideVault)
-        } else if folder.starts_with(real(&backups)) {
+        } else if backups.iter().any(|backups| folder.starts_with(real(backups))) {
             Some(SheetRisk::InBackups)
         } else {
             synced(&file).map(|_| SheetRisk::Synced)
@@ -184,7 +187,7 @@ pub(crate) fn check_folder(folder: &Path) -> Result<(), AppError> {
     })
 }
 
-fn real(path: &Path) -> PathBuf {
+pub(crate) fn real(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 

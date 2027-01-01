@@ -128,11 +128,11 @@ fn trash_and_permanent_deletion() {
     assert!(app.item(&id, None).unwrap().trashed.is_some());
     assert_eq!(app.history(&id).unwrap()[0].changed, ["moved to Trash"]);
     app.untrash(&id).unwrap();
-    assert_eq!(code(app.delete_forever(&id, PASSWORD)), Code::Invalid, "only from Trash");
+    assert_eq!(code(app.delete_forever(&id, PASSWORD, false)), Code::Invalid, "only from Trash");
 
     app.trash(&id).unwrap();
-    assert_eq!(code(app.delete_forever(&id, NEW_PASSWORD)), Code::WrongPassword);
-    app.delete_forever(&id, PASSWORD).unwrap();
+    assert_eq!(code(app.delete_forever(&id, NEW_PASSWORD, false)), Code::WrongPassword);
+    app.delete_forever(&id, PASSWORD, false).unwrap();
     assert!(titles(&app, View::Trash, "").is_empty());
     assert_eq!(code(app.item(&id, None)), Code::Invalid);
     app.lock(LockReason::User);

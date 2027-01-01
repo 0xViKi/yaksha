@@ -9,22 +9,29 @@ mod backup;
 mod error;
 mod generator;
 mod health;
+mod history;
 mod items;
 mod keys;
 mod places;
 mod seen;
+mod send;
 mod settings;
 mod throttle;
 mod view;
 
 pub use app::{App, CopyText, Dirs, LockReason, Notice, Screen, Status, VaultView};
-pub use backup::{BackupKind, BackupSource, BackupStatus, BackupView, Report};
+pub use backup::{
+    BackupKind, BackupSource, BackupStatus, BackupView, PickedView, PlaceView, Report,
+};
 pub use error::{AppError, Code};
 pub use generator::{Generated, GeneratorOptions, Group, LetterCase, Strength, generate, strength};
+pub use history::{Change, ChangeView, Changes, Now, PastItem, SnapshotView};
 pub use keys::{GroupCheck, KeyCheck, KeyPurpose, PendingKey};
 pub use places::{Place, SetupPlaces, SheetRisk};
+pub use send::{CheckJob, CheckView, Found, PlaceCheck, PlaceProblem, SendJob, Sent};
 pub use settings::{
-    Accent, Buttons, HubList, Layout, LogoStyle, Panels, Preferences, Theme, WindowSize,
+    Accent, Buttons, HistoryNotice, HubList, Layout, LogoStyle, Panels, PlaceWarning, Preferences,
+    Theme, WindowSize,
 };
 pub use view::{
     Browse, Counts, Draft, DraftField, FieldView, FolderView, Health, ItemView, Query, Row, Saved,

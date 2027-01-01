@@ -33,6 +33,7 @@ ts-rs = "12"
 unicode-normalization = "0.1"
 windows-sys = "0.101"
 yaksha-crypto = { path = "crates/yaksha-crypto" }
+yaksha-history = { path = "crates/yaksha-history" }
 yaksha-vault = { path = "crates/yaksha-vault" }
 zbus = "6"
 zeroize = { version = "1.9", features = ["serde"] }

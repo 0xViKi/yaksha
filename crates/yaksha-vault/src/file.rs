@@ -170,6 +170,14 @@ impl PendingFile {
     }
 }
 
+impl PendingFile {
+    /// Gives the file the name of another one, which it replaces in one step.
+    pub fn replace(self, target: &Path) -> Result<(), StoreError> {
+        fs::rename(&self.path, target)?;
+        sync_folder(target)
+    }
+}
+
 /// Makes a new or changed file name survive a power cut, where the system allows it.
 pub fn sync_folder(file: &Path) -> Result<(), StoreError> {
     #[cfg(unix)]
