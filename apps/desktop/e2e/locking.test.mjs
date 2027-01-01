@@ -19,11 +19,13 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
   await step("after nobody used it, with a warning first", async () => {
     await app.unlock();
     await app.press("Settings");
+    await app.press("Locking");
     await app.choose("Lock when nobody uses the vault for", "30 s");
     await app.wait(async () => {
       const alert = await app.driver.findElements(By.css(".clock [role=alert]"));
       return alert[0] && (await alert[0].getAttribute("textContent")).includes("The vault locks soon.");
     }, 10_000, "no warning");
+    await app.wait(async () => Number(await app.driver.executeScript("return document.documentElement.dataset.drain")) >= 2, 15_000, "the light does not drain");
     await app.wait(
       async () => (await app.driver.getPageSource()).includes("Locked because nobody used it"), 45_000, "did not lock",
     );
@@ -31,7 +33,7 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
 
   await step("copied passwords leave the clipboard when it locks", async () => {
     await app.unlock();
-    await app.press("Password generator");
+    await app.press("Generate");
     await app.find(By.css("dialog output:not(:empty)"));
     await app.press("Copy");
     await app.see("copied");

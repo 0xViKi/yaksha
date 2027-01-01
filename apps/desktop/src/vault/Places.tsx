@@ -1,56 +1,44 @@
-import { Folder, FolderPlus, HardDrive, Layers, type LucideIcon, Pencil, Star, Tag, Trash2, TriangleAlert } from "lucide-react";
+import { Folder, FolderPlus, type LucideIcon, Pencil, Tag, X } from "lucide-react";
 import { useState } from "react";
 
 import type { Browse } from "../bindings/Browse";
 import type { FolderView } from "../bindings/FolderView";
-import type { Status } from "../bindings/Status";
 import type { View } from "../bindings/View";
-import { ago } from "../format";
 import { call } from "../ipc";
-import { Logo } from "../Logo";
-import { Button, Dialog, Form, IconButton, Message, Select, TextField, useAction } from "../ui";
+import { Button, Dialog, Form, IconButton, Message, Panel, Select, TextField, useAction } from "../ui";
 import { type ItemType, sameView, TYPES } from "./types";
 
-export function Sidebar(
-  { browse, status, view, choose, changed, openSettings }: {
+/** Kinds of items, folders and tags. It slides out beside the rail. */
+export function Places(
+  { browse, view, choose, changed, close }: {
     browse: Browse | null;
-    status: Status;
     view: View | null;
     choose: (view: View) => void;
     changed: () => void;
-    openSettings: () => void;
+    close: () => void;
   },
 ) {
   const [folder, setFolder] = useState<FolderView | "new" | null>(null);
-  const counts = browse?.counts;
   const link = (to: View, name: string, icon: LucideIcon, count?: number, depth = 0) => (
     <NavLink key={JSON.stringify(to)} name={name} icon={icon} count={count} depth={depth}
       current={!!view && sameView(view, to)} go={() => choose(to)} />
   );
-  const { backup, preferences } = status;
   return (
-    <nav className="glass pane sidebar" aria-label="Vault">
-      <Logo />
-      <ul>
-        {link({ kind: "all" }, "All items", Layers, counts?.all)}
-        {link({ kind: "favourites" }, "Favourites", Star, counts?.favourites)}
-        {(Object.keys(TYPES) as ItemType[]).map((type) =>
-          link({ kind: "type", value: type }, TYPES[type].many, TYPES[type].icon, counts?.[type]))}
-        {link({ kind: "trash" }, "Trash", Trash2, counts?.trash)}
-      </ul>
-
+    <Panel as="nav" className="places" aria-label="Folders" inside="places-inside">
       <div className="heading">
         <h2>Folders</h2>
         {view?.kind === "folder" && (
-          <IconButton icon={Pencil} label="Edit folder"
+          <IconButton className="bare" icon={Pencil} label="Edit folder"
             onClick={() => setFolder(browse?.folders.find((folder) => folder.id === view.value) ?? null)} />
         )}
-        <IconButton icon={FolderPlus} label="New folder" onClick={() => setFolder("new")} />
+        <IconButton className="bare" icon={FolderPlus} label="New folder" onClick={() => setFolder("new")} />
+        <IconButton className="bare" icon={X} label="Close folders" onClick={close} />
       </div>
       <ul>
         {browse?.folders.map((folder) =>
           link({ kind: "folder", value: folder.id }, folder.name, Folder, folder.count, folder.depth))}
       </ul>
+      {browse?.folders.length === 0 && <p className="muted none">No folders yet.</p>}
 
       {!!browse?.tags.length && (
         <>
@@ -59,26 +47,17 @@ export function Sidebar(
         </>
       )}
 
-      <button type="button" className="backup-box inner" onClick={openSettings}>
-        <strong>
-          {backup.problem ? <TriangleAlert size={20} aria-hidden /> : <HardDrive size={20} aria-hidden />}
-          {backup.problem ? "Backup failed" : backup.last ? `Backed up ${ago(backup.last)}` : "No backup yet"}
-        </strong>
-        <span>
-          {backup.problem
-            ?? (!preferences.automatic_backups
-              ? "Automatic backups are off."
-              : backup.own_folder
-              ? "Backups are on the same disk. Choose another drive in Settings."
-              : "Backups go to the folder you chose.")}
-        </span>
-      </button>
+      <div className="heading"><h2>Kinds</h2></div>
+      <ul>
+        {(Object.keys(TYPES) as ItemType[]).map((type) =>
+          link({ kind: "type", value: type }, TYPES[type].many, TYPES[type].icon, browse?.counts[type]))}
+      </ul>
       {folder && (
         <FolderDialog folder={folder === "new" ? null : folder} folders={browse?.folders ?? []}
           parent={view?.kind === "folder" ? view.value : null} onClose={() => setFolder(null)} done={changed}
           deleted={() => choose({ kind: "all" })} />
       )}
-    </nav>
+    </Panel>
   );
 }
 

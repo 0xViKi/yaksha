@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { Status } from "./bindings/Status";
+import { Frame } from "./frame";
 import { asError, call } from "./ipc";
 import { ConfirmKey } from "./locked/ConfirmKey";
 import { Create } from "./locked/Create";
@@ -28,6 +29,9 @@ export function App() {
   useAppearance(status);
   useActivity(status?.screen === "open" || status?.screen === "confirm_key");
 
+  return <Frame preferences={status?.preferences}>{screen()}</Frame>;
+
+  function screen() {
   if (error) return <Scene title="Yaksha can't start"><Message>{error}</Message></Scene>;
   switch (status?.screen) {
     case undefined:
@@ -40,6 +44,7 @@ export function App() {
       return <ConfirmKey refresh={refresh} />;
     case "open":
       return <Vault status={status} refresh={refresh} />;
+  }
   }
 }
 
@@ -56,6 +61,11 @@ function useAppearance(status: Status | null) {
       page.dataset.theme = open && light ? "light" : "dark";
     };
     apply();
+    page.dataset.accent = preferences.accent;
+    page.dataset.panels = preferences.panels;
+    page.dataset.buttons = preferences.buttons;
+    page.dataset.logo = preferences.logo;
+    page.classList.toggle("dimming", preferences.dimming);
     page.classList.toggle("solid", preferences.solid_panels);
     page.classList.toggle("still", preferences.less_motion);
     page.style.fontSize = `${preferences.text_size}%`;

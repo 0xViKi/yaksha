@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -30,6 +31,50 @@ export function Button({ kind = "plain", icon: Icon, busy, children, ...rest }: 
       {busy ? <LoaderCircle className="spin" size={18} aria-hidden /> : Icon && <Icon size={18} aria-hidden />}
       <span>{children}</span>
     </button>
+  );
+}
+
+type PanelProps = Omit<ComponentProps<"section">, "ref"> & {
+  as?: "section" | "main" | "nav" | "header" | "li" | "div";
+  /** Classes of the part that holds the content, which may scroll. */
+  inside?: string;
+};
+
+/** A lit surface. Its edge and its glow are drawn on layers of their own, so that scrolling doesn't move them. */
+export function Panel({ as: Tag = "section", inside, className = "", children, ...rest }: PanelProps) {
+  return (
+    <Tag {...(rest as object)} className={`panel ${className}`}>
+      <i className="glow" aria-hidden />
+      <div className={`inside ${inside ?? ""}`}>{children}</div>
+    </Tag>
+  );
+}
+
+/** One of a few choices, all in view. */
+export function Segments<T extends string>(
+  { label, hint, value, options, onChange, hideLabel }: {
+    label: string;
+    hint?: ReactNode;
+    value: T;
+    options: [T, ReactNode][];
+    onChange: (value: T) => void;
+    hideLabel?: boolean;
+  },
+) {
+  const id = useId();
+  return (
+    <fieldset className="segments" aria-describedby={hint ? `${id}-hint` : undefined}>
+      <legend className={hideLabel ? "only-heard" : undefined}>{label}</legend>
+      <div>
+        {options.map(([option, name]) => (
+          <label key={option}>
+            <input type="radio" name={id} checked={option === value} onChange={() => onChange(option)} />
+            <span>{name}</span>
+          </label>
+        ))}
+      </div>
+      {hint && <p className="hint" id={`${id}-hint`}>{hint}</p>}
+    </fieldset>
   );
 }
 
@@ -216,11 +261,9 @@ export function Form({ onSubmit, ...rest }: Omit<ComponentProps<"form">, "onSubm
   );
 }
 
-export function Dialog(
-  { title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode },
-) {
+/** Opens a dialog over everything, and gives the focus back afterwards. */
+export function useModal() {
   const ref = useRef<HTMLDialogElement>(null);
-  const id = useId();
   useEffect(() => {
     const dialog = ref.current;
     const before = document.activeElement;
@@ -230,6 +273,14 @@ export function Dialog(
       if (before instanceof HTMLElement) before.focus();
     };
   }, []);
+  return ref;
+}
+
+export function Dialog(
+  { title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode },
+) {
+  const ref = useModal();
+  const id = useId();
   return (
     <dialog ref={ref} className={wide ? "wide" : undefined} aria-labelledby={id}
       onCancel={(event) => {
@@ -265,34 +316,57 @@ export function Confirm({ title, text, yes, danger, action, onClose }: Question 
   );
 }
 
-// Short messages at the bottom of the window
+// Short messages at the bottom of the window, and the line that burns until the clipboard is cleared
 
-const ToastContext = createContext<(text: string) => void>(() => {});
-export const useToast = () => useContext(ToastContext);
+type Burn = { what: string; seconds: number; key: number };
+type Toasts = { show: (text: string, burn?: Omit<Burn, "key">) => void; burn: Burn | null };
+const ToastContext = createContext<Toasts>({ show: () => {}, burn: null });
+export const useToast = () => useContext(ToastContext).show;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
-  const show = useCallback((text: string) => setToast({ text, key: Date.now() }), []);
+  const [burn, setBurn] = useState<Burn | null>(null);
+  const show = useCallback((text: string, burn?: Omit<Burn, "key">) => {
+    const key = performance.now();
+    setToast({ text, key });
+    if (burn) setBurn({ ...burn, key });
+  }, []);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 5000);
     return () => clearTimeout(timer);
   }, [toast]);
+  useEffect(() => {
+    if (!burn) return;
+    const timer = setTimeout(() => setBurn(null), burn.seconds * 1000);
+    return () => clearTimeout(timer);
+  }, [burn]);
+  const value = useMemo(() => ({ show, burn }), [show, burn]);
   return (
-    <ToastContext value={show}>
+    <ToastContext value={value}>
       {children}
       <div className="toasts" role="status">{toast && <div key={toast.key} className="toast">{toast.text}</div>}</div>
     </ToastContext>
   );
 }
 
-/** Copies through Rust and says when the clipboard will be cleared. */
+/** Shows how long the clipboard still holds what was copied here, or anything if `what` is left out. */
+export function Fuse({ what }: { what?: string }) {
+  const { burn } = useContext(ToastContext);
+  if (!burn || (what && what !== burn.what)) return null;
+  return <i key={burn.key} className="fuse" aria-hidden style={{ animationDuration: `${burn.seconds}s` }} />;
+}
+
+/** Copies through Rust and says when the clipboard will be cleared. `what` tells `Fuse` which button it was. */
 export function useCopy() {
   const toast = useToast();
-  return useCallback(async (label: string, copy: () => Promise<number | null>) => {
+  return useCallback(async (label: string, copy: () => Promise<number | null>, what = label) => {
     try {
       const seconds = await copy();
-      toast(seconds ? `${label} copied. The clipboard clears in ${seconds} s.` : `${label} copied. It stays until you lock the vault.`);
+      toast(
+        seconds ? `${label} copied. The clipboard clears in ${seconds} s.` : `${label} copied. It stays until you lock the vault.`,
+        seconds ? { what, seconds } : undefined,
+      );
     } catch (error) {
       toast(asError(error).message);
     }

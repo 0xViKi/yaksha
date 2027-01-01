@@ -20,6 +20,11 @@ const REASONS: Record<LockReason, string | null> = {
   minimised: "Locked because the window was minimised.",
 };
 
+/** Milliseconds that the guardian needs to open up. */
+const UNLOCK_TIME = 700;
+const lessMotion = () =>
+  document.documentElement.classList.contains("still") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 /** Set before locking, to go straight to restoring. The page starts again in between. */
 export const AFTER_LOCK = "after-lock";
 
@@ -33,6 +38,7 @@ export function Locked(
   });
   const [recoveryKey, setRecoveryKey] = useState(startKey);
   const [password, setPassword] = useState("");
+  const [opening, setOpening] = useState(false);
   const [forgetting, setForgetting] = useState(false);
   const { run, busy, blocked, error, errorMessage } = useAction();
   const back = () => setPlace("unlock");
@@ -49,7 +55,8 @@ export function Locked(
     );
   }
   return (
-    <Scene title="Vault locked" icon={<Lock size={26} aria-hidden />}>
+    <Scene title="Vault locked" icon={<Lock size={20} aria-hidden />} guardian opening={opening} failed={error?.code === "wrong_password"}
+      ring={opening || status.notice?.kind === "locked"}>
       <NoticeText notice={status.notice} />
       <Form onSubmit={() => run(async () => {
         try {
@@ -57,6 +64,8 @@ export function Locked(
         } finally {
           setPassword("");
         }
+        setOpening(true);
+        await new Promise((done) => setTimeout(done, lessMotion() ? 0 : UNLOCK_TIME));
         await refresh();
       })}>
         {status.vaults.length > 1 && (

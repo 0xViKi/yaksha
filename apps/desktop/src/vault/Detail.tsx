@@ -1,13 +1,15 @@
-import { Copy, ExternalLink, Eye, EyeOff, Folder, Pencil, RotateCcw, Star, Tag, Trash2 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { ALargeSmall, Copy, ExternalLink, Eye, EyeOff, Folder, Pencil, RotateCcw, Star, Tag, Trash2 } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import type { FolderView } from "../bindings/FolderView";
 import type { ItemView } from "../bindings/ItemView";
 import { count, day } from "../format";
 import { asError, call } from "../ipc";
 import { Button, Dialog, Form, IconButton, Message, PasswordField, StrengthMeter, useAction, useCopy, useToast } from "../ui";
+import { ItemIcon } from "./actions";
 import { History } from "./History";
-import { folderOptions } from "./Sidebar";
+import { LargeType } from "./LargeType";
+import { folderOptions } from "./Places";
 import { fieldLabel } from "./types";
 
 export function Detail(
@@ -40,15 +42,9 @@ export function Detail(
   return (
     <>
       <div className="detail-head">
-        <div>
-          <h1>{item.title}</h1>
-          {item.urls.map((url, index) => (
-            <button key={url} type="button" className="website" title="Open in your browser"
-              onClick={() => call("open_website", { id, index }).catch((error) => toast(asError(error).message))}>
-              {url}<ExternalLink size={16} aria-hidden />
-            </button>
-          ))}
-        </div>
+        <ItemIcon row={item} />
+        <h1>{item.title}</h1>
+        <div className="head-actions">
         {item.trashed === null ? (
           <>
             <IconButton icon={Star} filled={item.favourite} aria-pressed={item.favourite} label="Favourite"
@@ -67,10 +63,12 @@ export function Detail(
               onClick={() => act(() => call("untrash", { id }), `“${item.title}” is back in your vault.`)}>Put back</Button>
           </>
         )}
+        </div>
       </div>
       {errorMessage}
       {item.trashed !== null && <Message kind="info">In Trash since {day(item.trashed)}.</Message>}
-      <ItemFields item={item} hideAfter={hideAfter} />
+      <ItemFields item={item} hideAfter={hideAfter} openWebsite={(index) =>
+        void call("open_website", { id, index }).catch((error) => toast(asError(error).message))} />
       <div className="facts">
         {item.strength && <div className="inner"><span>Password strength</span><StrengthMeter strength={item.strength} /></div>}
         <div className="inner">
@@ -82,7 +80,7 @@ export function Detail(
         </div>
       </div>
       {(place || item.tags.length > 0) && (
-        <p className="places">
+        <p className="places-of">
           {place && <span><Folder size={16} aria-hidden /><span className="only-heard">Folder: </span>{place}</span>}
           {item.tags.map((tag) => <span key={tag}><Tag size={16} aria-hidden /><span className="only-heard">Tag: </span>{tag}</span>)}
         </p>
@@ -100,7 +98,9 @@ export function Detail(
 }
 
 /** Username, fields and notes of one version. */
-export function ItemFields({ item, hideAfter }: { item: ItemView; hideAfter: number }) {
+export function ItemFields(
+  { item, hideAfter, openWebsite }: { item: ItemView; hideAfter: number; openWebsite?: (index: number) => void },
+) {
   const copy = useCopy();
   const plain = (label: string, text: string) => (
     <FieldRow key={label} label={label} value={text}>
@@ -116,6 +116,13 @@ export function ItemFields({ item, hideAfter }: { item: ItemView; hideAfter: num
           ? <ConcealedRow key={index} item={item} index={index} label={label} hideAfter={hideAfter} />
           : plain(label, field.value);
       })}
+      {item.urls.map((url, index) => (
+        <FieldRow key={url} label={item.urls.length > 1 ? `Website ${index + 1}` : "Website"} value={url}>
+          {openWebsite && <IconButton icon={ExternalLink} label={`Open ${url} in your browser`} onClick={() => openWebsite(index)} />}
+          <IconButton icon={Copy} label={`Copy website${item.urls.length > 1 ? ` ${index + 1}` : ""}`}
+            onClick={() => copy("Website", () => call("copy_text", { text: url }))} />
+        </FieldRow>
+      ))}
       {item.notes && (
         <section className="notes">
           <h2>Notes</h2>
@@ -137,6 +144,8 @@ function FieldRow({ label, value, children }: { label: string; value: ReactNode;
 
 function ConcealedRow({ item, index, label, hideAfter }: { item: ItemView; index: number; label: string; hideAfter: number }) {
   const [shown, setShown] = useState<string | null>(null);
+  const [large, setLarge] = useState<string | null>(null);
+  const closeLarge = useCallback(() => setLarge(null), []);
   const copy = useCopy();
   const toast = useToast();
   const where = { id: item.id, revision: item.revision, field: index };
@@ -145,21 +154,17 @@ function ConcealedRow({ item, index, label, hideAfter }: { item: ItemView; index
     const timer = setTimeout(() => setShown(null), hideAfter * 1000);
     return () => clearTimeout(timer);
   }, [shown, hideAfter]);
-  const toggle = async () => {
-    if (shown !== null) return setShown(null);
-    try {
-      setShown(await call("reveal", where));
-    } catch (error) {
-      toast(asError(error).message);
-    }
-  };
+  const reveal = (show: (text: string) => void) =>
+    call("reveal", where).then(show, (error) => toast(asError(error).message));
   return (
     <FieldRow label={label} value={shown === null
       ? <span className="dots" role="img" aria-label="Hidden">••••••••••••</span>
       : <span className="shown-secret">{shown}</span>}>
+      <IconButton icon={ALargeSmall} label={`Show ${label.toLowerCase()} in large type`} onClick={() => void reveal(setLarge)} />
       <IconButton icon={shown === null ? Eye : EyeOff} label={`${shown === null ? "Show" : "Hide"} ${label.toLowerCase()}`}
-        onClick={() => void toggle()} />
+        onClick={() => void (shown === null ? reveal(setShown) : setShown(null))} />
       <IconButton icon={Copy} label={`Copy ${label.toLowerCase()}`} onClick={() => copy(label, () => call("copy_field", where))} />
+      {large !== null && <LargeType title={`${label} of ${item.title}`} text={large} hideAfter={hideAfter} onClose={closeLarge} />}
     </FieldRow>
   );
 }

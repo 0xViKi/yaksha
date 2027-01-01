@@ -73,6 +73,7 @@ the real app on Linux, in `apps/desktop/e2e`.
 | [ ] | Keep backups on a USB drive, unplug it, and change an item. Pass: a warning, and the change is saved. | `backups.rs` | | | |
 | [ ] | Restore a backup on another computer. Pass: counts and contents match. | On one computer: `journey.test.mjs` | | | |
 | [ ] | Use the app with a screen reader: NVDA, VoiceOver or Orca. Pass: every control says what it does. | Rules a program can check: axe-core in the window tests | | | |
+| [ ] | Unlock and lock on your own desktop. Pass: while locked only the glass box shows, with your desktop around it, the window grows and shrinks around its middle without a white or coloured flash, and it can be moved by its top bar. Try it on each platform. | Size and position: `look.test.mjs` and `window.rs`. See-through: no | | | |
 | [ ] | Print the recovery key. Pass: only the key sheet is printed, and it is readable. | No | | | |
 
 ## Runs by Claude
@@ -91,3 +92,7 @@ These do not replace V's own checks.
   repeats this.
 - 1 January 2027, Linux x86-64, desktop app with 10,000 items: 0.13 seconds to list all of them, and about
   0.35 seconds to type a search and see its result.
+- 1 January 2027, Linux x86-64, desktop app with 10,000 items and the new look: 0.12 seconds to list all of
+  them, and about 2 seconds to judge every password, in pieces.
+- 1 January 2027, Linux x86-64, Openbox with the picom compositor: unlocking and locking recorded at 30
+  pictures a second. The desktop shows around the box, and there was no flash while the window changed.

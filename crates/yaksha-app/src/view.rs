@@ -19,6 +19,37 @@ page_types! {
         Folder(String),
         Tag(String),
         Trash,
+        /// Passwords that are easy to guess, used twice, or unchanged for a year. These lists
+        /// fill up while `App::health` counts.
+        Weak,
+        Reused,
+        Old,
+    }
+
+    /// The parts of an item that have a copy button everywhere.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum What {
+        Username,
+        /// The main secret, whatever its field is called.
+        Password,
+        Website,
+    }
+
+    /// The state of the passwords of all items outside Trash. An item can count more than once,
+    /// for example as weak and reused.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+    pub struct Health {
+        /// Items looked at so far, of `total_items`.
+        pub checked: u32,
+        pub total_items: u32,
+        /// Items with a password.
+        pub total: u32,
+        /// None of the three below.
+        pub good: u32,
+        pub weak: u32,
+        pub reused: u32,
+        pub old: u32,
     }
 
     #[derive(Debug, Clone, Deserialize)]
@@ -45,6 +76,15 @@ page_types! {
         pub subtitle: String,
         pub item_type: String,
         pub favourite: bool,
+        /// The first one, or empty.
+        pub website: String,
+        #[cfg_attr(test, ts(type = "number"))]
+        pub modified: i64,
+        pub has_username: bool,
+        /// A guess by type until `App::health` has looked at the item.
+        pub has_password: bool,
+        /// Known once `App::health` has looked at the item.
+        pub strength: Option<Strength>,
     }
 
     #[derive(Debug, Default, PartialEq, Eq, Serialize)]

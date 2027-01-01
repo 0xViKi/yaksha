@@ -8,6 +8,7 @@ import type { Browse } from "./bindings/Browse";
 import type { Draft } from "./bindings/Draft";
 import type { Generated } from "./bindings/Generated";
 import type { GeneratorOptions } from "./bindings/GeneratorOptions";
+import type { Health } from "./bindings/Health";
 import type { ItemView } from "./bindings/ItemView";
 import type { KeyCheck } from "./bindings/KeyCheck";
 import type { PendingKey } from "./bindings/PendingKey";
@@ -18,6 +19,7 @@ import type { Saved } from "./bindings/Saved";
 import type { Status } from "./bindings/Status";
 import type { Strength } from "./bindings/Strength";
 import type { VersionView } from "./bindings/VersionView";
+import type { What } from "./bindings/What";
 
 type Secret = { source: BackupSource; secret: string; recoveryKey: boolean };
 type None = Record<never, never>;
@@ -42,6 +44,8 @@ type Commands = {
   change_password: [{ current: string; new: string; mayBeKnown: boolean }, boolean];
   set_history_limit: [{ limit: number | null }, null];
   update_preferences: [{ preferences: Preferences }, null];
+  fit_window: [{ size: [number, number] | null; solid: boolean }, boolean];
+  health: [None, Health];
   browse: [{ query: Query }, Browse];
   item: [{ id: string; revision: number | null }, ItemView];
   reveal: [{ id: string; revision: number | null; field: number }, string];
@@ -59,6 +63,7 @@ type Commands = {
   generate: [{ options: GeneratorOptions }, Generated];
   strength: [{ password: string }, Strength];
   copy_field: [{ id: string; revision: number | null; field: number }, number | null];
+  copy_item: [{ id: string; what: What }, number | null];
   copy_text: [{ text: string }, number | null];
   open_website: [{ id: string; index: number }, null];
   backup_now: [None, Report];
@@ -85,4 +90,17 @@ export function asError(error: unknown): AppError {
   }
   // Nothing of the cause is shown, because it could hold what the user typed.
   return { code: "other", message: "Something went wrong. Try again.", wait: null };
+}
+
+let changing: Promise<unknown> = Promise.resolve();
+
+/** Changes some settings and keeps the others. One at a time, so that quick changes don't undo each other. */
+export function changePreferences(part: Partial<Preferences>): Promise<void> {
+  const change = async () => {
+    const { preferences } = await call("status");
+    await call("update_preferences", { preferences: { ...preferences, ...part } });
+  };
+  const done = changing.then(change, change);
+  changing = done;
+  return done;
 }

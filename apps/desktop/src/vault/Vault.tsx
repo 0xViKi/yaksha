@@ -1,50 +1,75 @@
-import { listen } from "@tauri-apps/api/event";
-import { ArrowLeft, Lock, LockOpen, Menu, Settings as SettingsIcon, WandSparkles } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, Dices, HardDrive, House, Layers, Lock, Plus, Settings as SettingsIcon, Star, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Browse } from "../bindings/Browse";
+import type { Health } from "../bindings/Health";
 import type { Status } from "../bindings/Status";
 import type { View } from "../bindings/View";
-import { duration } from "../format";
-import { asError, call } from "../ipc";
-import { Button, Confirm, Dialog, IconButton, useToast } from "../ui";
+import type { What } from "../bindings/What";
+import { useWindowSize } from "../frame";
+import { asError, call, changePreferences } from "../ipc";
+import { Button, Confirm, Dialog, IconButton, Panel, useCopy, useToast } from "../ui";
+import { type Actions, burnOf, ItemActions, PARTS } from "./actions";
+import { Bar } from "./Bar";
+import { type Command, CommandBar } from "./CommandBar";
 import { Detail } from "./Detail";
 import { Editor } from "./Editor";
 import { Generator } from "./Generator";
-import { ItemList } from "./ItemList";
-import { Settings } from "./Settings";
-import { Sidebar } from "./Sidebar";
+import { Hub } from "./Hub";
+import { Items } from "./Items";
+import { Places } from "./Places";
+import { Rail, type Stop } from "./Rail";
+import { type Section, Settings } from "./Settings";
 import { sameView } from "./types";
 
-type Clock = { locks_in: number | null; backup_problem: string | null };
-type Panel = { kind: "item"; id: string | null } | { kind: "edit"; id: string | null } | { kind: "settings" };
+type Shown = { kind: "item"; id: string | null } | { kind: "edit"; id: string | null } | { kind: "settings" };
+/** The hub has a first page of its own. */
+type Place = View | { kind: "home" };
 
-/** Seconds before locking at which the warning appears. */
-const WARN_AT = 30;
+const ALL: View = { kind: "all" };
+/** How long the panels take to arrive after unlocking. */
+const ARRIVAL = 900;
 
 export function Vault({ status, refresh }: { status: Status; refresh: () => Promise<void> }) {
-  const [view, setView] = useState<View>({ kind: "all" });
+  const { layout, hub_list } = status.preferences;
+  const [place, setPlace] = useState<Place>(() => (layout === "hub" ? { kind: "home" } : ALL));
   const [text, setText] = useState("");
   const [browse, setBrowse] = useState<Browse | null>(null);
-  const [panel, setPanel] = useState<Panel>({ kind: "item", id: null });
+  const [shown, setShown] = useState<Shown>({ kind: "item", id: null });
+  const [section, setSection] = useState<Section>("look");
   const [unsaved, setUnsaved] = useState(false);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
-  const [generating, setGenerating] = useState(false);
-  const [menu, setMenu] = useState(false);
+  const [overlay, setOverlay] = useState<"generator" | "commands" | null>(null);
+  const [places, setPlaces] = useState(false);
   const [changes, setChanges] = useState(0);
-  const search = useRef<HTMLInputElement>(null);
+  /** Newest first, and only until the vault locks. */
+  const [used, setUsed] = useState<string[]>([]);
+  const [arriving, setArriving] = useState(true);
+  const filter = useRef<HTMLInputElement>(null);
   const toast = useToast();
+  const copy = useCopy();
+  const { health, counted } = useHealth(changes);
+  useWindowSize(null);
+
+  const home = layout === "hub" && place.kind === "home";
+  const view = place.kind === "home" ? ALL : place;
+  const mode = layout === "hub" ? hub_list : layout;
 
   useEffect(() => {
+    const timer = setTimeout(() => setArriving(false), ARRIVAL);
+    return () => clearTimeout(timer);
+  }, []);
+  useEffect(() => {
     let current = true;
-    call("browse", { query: { view, text } }).then(
+    call("browse", { query: { view, text: home ? "" : text } }).then(
       (found) => current && setBrowse(found),
       (error) => toast(asError(error).message),
     );
     return () => {
       current = false;
     };
-  }, [view, text, changes, toast]);
+    // `view` is a new object each time only if the place changed.
+  }, [place, home, text, changes, counted, toast]);
 
   /** After a save: reads the lists and the open item again. */
   const changed = useCallback(() => setChanges((n) => n + 1), []);
@@ -54,144 +79,230 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
     if (unsaved) return setLeaving(() => go);
     go();
   };
-  const show = (next: Panel) => leave(() => {
+  const show = (next: Shown) => leave(() => {
     setUnsaved(false);
-    setPanel(next);
-    setMenu(false);
+    setShown(next);
+    setPlaces(false);
   });
   /** Called after an item is moved or deleted. By then the user may have opened something else. */
   const closeItem = (id: string) =>
-    setPanel((panel) => (panel.kind === "item" && panel.id === id ? { kind: "item", id: null } : panel));
-  const choose = (next: View) => leave(() => {
+    setShown((shown) => (shown.kind === "item" && shown.id === id ? { kind: "item", id: null } : shown));
+  const choose = (next: Place) => leave(() => {
     setUnsaved(false);
-    setView(next);
-    setPanel((panel) => (sameView(next, view) && panel.kind === "item" ? panel : { kind: "item", id: null }));
-    setMenu(false);
+    setPlace(next);
+    setText("");
+    setShown((shown) => (next.kind !== "home" && place.kind !== "home" && sameView(next, place) && shown.kind === "item"
+      ? shown
+      : { kind: "item", id: null }));
+    setPlaces(false);
   });
+  const settings = (section: Section) => {
+    setSection(section);
+    show({ kind: "settings" });
+  };
   const lock = () => leave(() => void call("lock"));
+  const use = (id: string) => setUsed((used) => [id, ...used.filter((other) => other !== id)].slice(0, 20));
 
-  const shortcut = useRef<(event: KeyboardEvent) => void>(() => {});
-  shortcut.current = (event) => {
-    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-    if (document.querySelector("dialog[open]") && event.key !== "l") return;
-    const actions: Record<string, () => void> = {
-      k: () => {
-        if (panel.kind === "settings") show({ kind: "item", id: null });
-        requestAnimationFrame(() => search.current?.focus());
+  const latest = useRef<Actions>({ open: () => {}, copy: () => {} });
+  latest.current = {
+    open: (id) => {
+      use(id);
+      show({ kind: "item", id });
+    },
+    copy: (id, title, what) => {
+      use(id);
+      void copy(`${PARTS[what].name} of “${title}”`, () => call("copy_item", { id, what }), burnOf(id, what));
+    },
+  };
+  const actions = useMemo<Actions>(() => ({
+    open: (id) => latest.current.open(id),
+    copy: (id, title, what) => latest.current.copy(id, title, what),
+  }), []);
+
+  const go = (stop: Stop) => {
+    switch (stop) {
+      case "places": return setPlaces(!places);
+      case "generator": return setOverlay("generator");
+      case "backups": return settings("backups");
+      case "settings": return shown.kind === "settings" && section !== "backups" ? show({ kind: "item", id: null }) : settings("look");
+      default: return choose({ kind: stop });
+    }
+  };
+  const here: Stop | null = shown.kind === "settings"
+    ? (section === "backups" ? "backups" : "settings")
+    : place.kind === "home" || place.kind === "all" || place.kind === "favourites" || place.kind === "trash"
+    ? place.kind
+    : ["folder", "tag", "type"].includes(place.kind)
+    ? "places"
+    : null;
+
+  const commands: Command[] = [
+    { name: "Lock the vault", icon: Lock, keys: "Ctrl+L", run: lock },
+    { name: "New item", icon: Plus, keys: "Ctrl+N", run: () => show({ kind: "edit", id: null }) },
+    { name: "Open the generator", icon: Dices, keys: "Ctrl+G", run: () => setOverlay("generator") },
+    ...(layout === "hub" ? [{ name: "Go home", icon: House, run: () => go("home") }] : []),
+    { name: "Show all items", icon: Layers, run: () => go("all") },
+    { name: "Show favourites", icon: Star, run: () => go("favourites") },
+    { name: "Show Trash", icon: Trash2, run: () => go("trash") },
+    { name: "Open backups", icon: HardDrive, run: () => go("backups") },
+    { name: "Open settings", icon: SettingsIcon, keys: "Ctrl+,", run: () => settings("look") },
+  ];
+
+  /** The item that the copy keys mean: the one under the keyboard, or else the open one. */
+  const meant = () => {
+    const id = document.activeElement?.closest<HTMLElement>("[data-id]")?.dataset.id ?? (shown.kind === "item" ? shown.id : null);
+    return browse?.rows.find((row) => row.id === id);
+  };
+  const onKey = useRef<(event: KeyboardEvent) => void>(() => {});
+  onKey.current = (event) => {
+    const dialog = !!document.querySelector("dialog[open]");
+    const writing = event.target instanceof Element && event.target.matches("input:not([type=radio], [type=checkbox]), textarea, select");
+    if (event.key === "Escape" && !dialog) {
+      if (places) setPlaces(false);
+      else if (shown.kind === "item" && shown.id) show({ kind: "item", id: null });
+      return;
+    }
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    const key = event.key.toLowerCase();
+    // Locks at once, even with unsaved changes: someone may be walking in.
+    if (key === "l") {
+      event.preventDefault();
+      return void call("lock");
+    }
+    if (dialog) return;
+    const copyPart = (what: What) => {
+      const row = meant();
+      if (row) actions.copy(row.id, row.title, what);
+      else toast("Choose an item first.");
+    };
+    const openWebsite = () => {
+      const row = meant();
+      if (row) call("open_website", { id: row.id, index: 0 }).catch((error) => toast(asError(error).message));
+      else toast("Choose an item first.");
+    };
+    const acts: Record<string, () => void> = event.shiftKey ? { u: () => copyPart("website") } : {
+      k: () => setOverlay("commands"),
+      f: () => {
+        if (home || shown.kind === "settings") choose(ALL);
+        requestAnimationFrame(() => requestAnimationFrame(() => filter.current?.focus()));
       },
       n: () => show({ kind: "edit", id: null }),
-      g: () => setGenerating(true),
-      ",": () => show({ kind: "settings" }),
-      // Locks at once, even with unsaved changes: someone may be walking in.
-      l: () => void call("lock"),
+      g: () => setOverlay("generator"),
+      ",": () => settings("look"),
+      // While writing, or with text selected, copying means that text.
+      ...(!writing && { b: () => copyPart("username"), u: openWebsite }),
+      ...(!writing && !String(getSelection()) && meant() && { c: () => copyPart("password") }),
     };
-    const action = actions[event.key.toLowerCase()];
-    if (!action) return;
+    const act = acts[key];
+    if (!act) return;
     event.preventDefault();
-    action();
+    act();
   };
   useEffect(() => {
-    const listener = (event: KeyboardEvent) => shortcut.current(event);
+    const listener = (event: KeyboardEvent) => onKey.current(event);
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
   }, []);
 
-  const inItem = panel.kind === "edit" || (panel.kind === "item" && panel.id !== null);
+  const inItem = shown.kind === "edit" || (shown.kind === "item" && shown.id !== null);
+  const openItem = shown.kind === "item" ? browse?.rows.find((row) => row.id === shown.id) : undefined;
+  const empty = !!browse && browse.counts.all + browse.counts.trash === 0;
+  const create = () => show({ kind: "edit", id: null });
   return (
-    <div className="vault">
-      <header className="glass bar">
-        <IconButton className="menu-button" icon={Menu} label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)} />
-        <span className="status-unlocked"><LockOpen size={18} aria-hidden />Vault unlocked</span>
-        <LockClock refresh={refresh} unsaved={unsaved} shownProblem={status.backup.problem} />
-        <IconButton icon={WandSparkles} label="Password generator (Ctrl+G)" onClick={() => setGenerating(true)} />
-        <IconButton icon={SettingsIcon} label="Settings (Ctrl+,)" aria-pressed={panel.kind === "settings"}
-          onClick={() => show(panel.kind === "settings" ? { kind: "item", id: null } : { kind: "settings" })} />
-        <Button icon={Lock} title="Ctrl+L" onClick={lock}>Lock now</Button>
-      </header>
-
-      <div className={`panes ${menu ? "menu-open" : ""} ${inItem ? "in-item" : ""} ${panel.kind === "settings" ? "in-settings" : ""}`}>
-        <Sidebar browse={browse} status={status} view={panel.kind === "settings" ? null : view} choose={choose}
-          changed={changed} openSettings={() => show({ kind: "settings" })} />
-        {panel.kind === "settings" ? (
-          <Settings status={status} refresh={refresh} />
-        ) : (
-          <>
-            <ItemList browse={browse} view={view} text={text} setText={setText} searchRef={search}
-              selected={panel.id} select={(id) => show({ kind: "item", id })} create={() => show({ kind: "edit", id: null })} />
-            <main className="glass pane detail" aria-label="Item">
-              {inItem && (
-                <Button className="back" kind="link" icon={ArrowLeft} onClick={() => show({ kind: "item", id: null })}>
-                  Back to the list
-                </Button>
-              )}
-              {panel.kind === "edit" ? (
-                <Editor key={panel.id ?? "new"} id={panel.id} view={view} folders={browse?.folders ?? []} setUnsaved={setUnsaved}
-                  close={(id) => {
-                    setUnsaved(false);
-                    setPanel({ kind: "item", id });
-                    changed();
-                  }}
-                  cancel={() => show({ kind: "item", id: panel.id })} />
-              ) : panel.id ? (
-                <Detail key={panel.id} id={panel.id} changes={changes} folders={browse?.folders ?? []}
-                  hideAfter={status.preferences.hide_secrets_after} changed={changed}
-                  edit={() => show({ kind: "edit", id: panel.id })} close={closeItem} />
-              ) : (
-                <Empty browse={browse} create={() => show({ kind: "edit", id: null })} />
+    <ItemActions value={actions}>
+      <div className={`vault ${arriving ? "arriving" : ""}`}>
+        {arriving && <i className="ring" aria-hidden />}
+        <Rail current={here} home={layout === "hub"} placesOpen={places} go={go} alarm={!!status.backup.problem} />
+        <Bar item={openItem} ask={() => setOverlay("commands")} create={create} lock={lock} unsaved={unsaved}
+          shownProblem={status.backup.problem} refresh={refresh} />
+        <div className="body">
+          {places && <Places browse={browse} view={place.kind === "home" ? null : place} choose={choose} changed={changed} close={() => setPlaces(false)} />}
+          {shown.kind === "settings" ? (
+            <Settings status={status} refresh={refresh} section={section} setSection={setSection} />
+          ) : (
+            <main className={`work ${home ? "home" : mode} ${inItem ? "in-item" : ""} ${shown.kind === "edit" ? "editing" : ""} set`}>
+              {empty && !inItem ? <Welcome create={create} /> : home
+                ? browse && <Hub browse={browse} status={status} health={health} used={used} choose={choose} openBackups={() => settings("backups")} refresh={refresh} />
+                : (
+                  <Items browse={browse} view={view} mode={mode} text={text} setText={setText} filterRef={filter}
+                    selected={shown.id} hubList={layout === "hub" ? {
+                      value: hub_list,
+                      change: (hub_list) => void changePreferences({ hub_list })
+                        .then(refresh, (error) => toast(asError(error).message)),
+                    } : undefined} />
+                )}
+              {(inItem || (mode === "focus" && !home && !empty)) && (
+                <Panel className="detail" inside="detail-inside" aria-label="Item">
+                  {shown.kind === "item" && shown.id && (
+                    <>
+                      <IconButton className="bare close" icon={X} label="Close item" onClick={() => show({ kind: "item", id: null })} />
+                      <Button className="back" kind="link" icon={ArrowLeft} onClick={() => show({ kind: "item", id: null })}>Back to the list</Button>
+                    </>
+                  )}
+                  {shown.kind === "edit" ? (
+                    <Editor key={shown.id ?? "new"} id={shown.id} view={view} folders={browse?.folders ?? []} setUnsaved={setUnsaved}
+                      close={(id) => {
+                        setUnsaved(false);
+                        setShown({ kind: "item", id });
+                        changed();
+                      }}
+                      cancel={() => show({ kind: "item", id: shown.id })} />
+                  ) : shown.id ? (
+                    <Detail key={shown.id} id={shown.id} changes={changes} folders={browse?.folders ?? []}
+                      hideAfter={status.preferences.hide_secrets_after} changed={changed}
+                      edit={() => show({ kind: "edit", id: shown.id })} close={closeItem} />
+                  ) : (
+                    <div className="empty"><h1>No item selected</h1><p className="muted">Choose one from the list, or press Ctrl+K to find it.</p></div>
+                  )}
+                </Panel>
               )}
             </main>
-          </>
+          )}
+        </div>
+
+        {overlay === "commands" && <CommandBar commands={commands} used={used} onClose={() => setOverlay(null)} />}
+        {overlay === "generator" && <Dialog title="Password generator" onClose={() => setOverlay(null)}><Generator /></Dialog>}
+        {leaving && (
+          <Confirm title="Discard your changes?" text="This item has changes that aren't saved." yes="Discard" danger
+            action={leaving} onClose={() => setLeaving(null)} />
         )}
+        {status.older_file && <OlderFile refresh={refresh} />}
       </div>
-
-      {generating && <Dialog title="Password generator" onClose={() => setGenerating(false)}><Generator /></Dialog>}
-      {leaving && (
-        <Confirm title="Discard your changes?" text="This item has changes that aren't saved." yes="Discard" danger
-          action={leaving} onClose={() => setLeaving(null)} />
-      )}
-      {status.older_file && <OlderFile refresh={refresh} />}
-    </div>
+    </ItemActions>
   );
 }
 
-function Empty({ browse, create }: { browse: Browse | null; create: () => void }) {
-  if (!browse) return null;
-  const none = browse.counts.all + browse.counts.trash === 0;
-  return (
-    <div className="empty">
-      <h1>{none ? "Your vault is ready" : "No item selected"}</h1>
-      <p>{none ? "Add your first item. Use made-up passwords until Yaksha has been checked." : "Choose one from the list, or press Ctrl+K to search."}</p>
-      {none && <Button kind="primary" onClick={create}>Add an item</Button>}
-    </div>
-  );
+/** Counts in short pieces, so that nothing else has to wait. `counted` changes when a count is complete. */
+function useHealth(changes: number) {
+  const [health, setHealth] = useState<Health | null>(null);
+  const [counted, setCounted] = useState(0);
+  useEffect(() => {
+    let current = true;
+    void (async () => {
+      for (;;) {
+        const next = await call("health").catch(() => null);
+        if (!current || !next) return;
+        setHealth(next);
+        if (next.checked >= next.total_items) return setCounted((n) => n + 1);
+        await new Promise((done) => setTimeout(done, 10));
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [changes]);
+  return { health, counted };
 }
 
-/** Its own component, so that the rest is not drawn again every second. */
-function LockClock(
-  { refresh, unsaved, shownProblem }: { refresh: () => Promise<void>; unsaved: boolean; shownProblem: string | null },
-) {
-  const [clock, setClock] = useState<Clock | null>(null);
-  useEffect(() => {
-    const stop = listen<Clock>("clock", (event) => setClock(event.payload));
-    return () => void stop.then((stop) => stop());
-  }, []);
-  const problem = clock?.backup_problem;
-  useEffect(() => {
-    if (problem !== undefined && problem !== shownProblem) void refresh();
-  }, [problem, shownProblem, refresh]);
-
-  const left = clock?.locks_in;
-  const soon = typeof left === "number" && left <= WARN_AT;
+function Welcome({ create }: { create: () => void }) {
   return (
-    <span className={`clock ${soon ? "soon" : ""}`}>
-      {left === null && "Locks with your computer"}
-      {typeof left === "number" && `Locks by itself in ${duration(left)}`}
-      {/* Read aloud once, not every second. */}
-      <span className="only-heard" role="alert">
-        {soon && `The vault locks soon.${unsaved ? " You have unsaved changes." : ""}`}
-      </span>
-      {soon && unsaved && <strong> Save your changes</strong>}
-    </span>
+    <Panel className="empty-vault">
+      <div className="empty">
+        <h1>Your vault is ready</h1>
+        <p>Add your first item. Use made-up passwords until Yaksha has been checked.</p>
+        <Button kind="primary" icon={Plus} onClick={create}>Add an item</Button>
+      </div>
+    </Panel>
   );
 }
 

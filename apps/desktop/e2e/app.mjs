@@ -29,7 +29,7 @@ const freePort = () =>
     });
   });
 
-export async function start(test, { size = [1440, 900] } = {}) {
+export async function start(test) {
   const home = await mkdtemp(join(tmpdir(), "yaksha-e2e-"));
   const screen = spawn("Xvfb", ["-displayfd", "3", "-screen", "0", "1600x1000x24", "-nolisten", "tcp"], {
     stdio: ["ignore", "ignore", "ignore", "pipe"],
@@ -55,7 +55,7 @@ export async function start(test, { size = [1440, 900] } = {}) {
     "--", "sh", "-c", 'echo "$DBUS_SESSION_BUS_ADDRESS"; exec WebKitWebDriver --port="$0" >&2', String(port),
   ], { env, detached: true, stdio: ["ignore", "pipe", "ignore"] });
   const bus = String(await new Promise((resolve) => server.stdout.once("data", resolve))).trim();
-  const app = new App(home, { ...env, DBUS_SESSION_BUS_ADDRESS: bus }, port, size);
+  const app = new App(home, { ...env, DBUS_SESSION_BUS_ADDRESS: bus }, port);
   test.after(async () => {
     await app.quit();
     process.kill(-server.pid);
@@ -80,8 +80,8 @@ export function steps(test) {
 }
 
 class App {
-  constructor(home, env, port, size) {
-    Object.assign(this, { home, env, port, size });
+  constructor(home, env, port) {
+    Object.assign(this, { home, env, port });
   }
 
   async open() {
@@ -97,8 +97,6 @@ class App {
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
     }
-    const [width, height] = this.size;
-    await this.driver.manage().window().setRect({ x: 0, y: 0, width, height });
   }
 
   async quit() {
@@ -138,6 +136,7 @@ class App {
       for (const element of await this.driver.findElements(locator)) {
         try {
           if (!(await element.isDisplayed()) || !(await element.isEnabled())) continue;
+          await this.still(element);
           await element.click();
           return true;
         } catch (cause) {
@@ -147,6 +146,22 @@ class App {
       }
       return false;
     }, WAIT, `no button to press: ${name}`);
+  }
+
+  /** Waits until an element stops moving. The window changes its size between screens. */
+  still(element) {
+    return this.driver.executeAsyncScript(`
+      const [element, done] = arguments;
+      let before = "", same = 0;
+      const look = () => {
+        const { x, y } = element.getBoundingClientRect();
+        const now = [x, y, innerWidth, innerHeight].join();
+        same = now === before ? same + 1 : 0;
+        before = now;
+        if (same < 4) requestAnimationFrame(look); else done();
+      };
+      look();
+    `, element);
   }
 
   async input(label) {
@@ -166,6 +181,11 @@ class App {
   async choose(label, option) {
     const select = await this.input(label);
     await select.findElement(By.xpath(`option[normalize-space(.)=${quote(option)}]`)).click();
+  }
+
+  /** Chooses one of a few that are all in view. */
+  async pick(label, option) {
+    await (await this.find(By.xpath(`//fieldset[legend[normalize-space(.)=${quote(label)}]]//label[normalize-space(.)=${quote(option)}]//input`))).click();
   }
 
   keys(...keys) {
@@ -204,14 +224,49 @@ class App {
     ], { env: this.env });
   }
 
+  /** The size of the page, which is the size of the window. */
+  async size() {
+    return this.driver.executeScript("return [innerWidth, innerHeight]");
+  }
+
+  async resize(width, height) {
+    await this.driver.manage().window().setRect({ x: 0, y: 0, width, height });
+    await this.wait(async () => (await this.size())[0] === width, 5000, `the window did not become ${width} wide`);
+  }
+
+  /** Changes settings without the screens, to prepare a test. The vault has to open again to show a layout. */
+  async prefer(change) {
+    await this.invoke(`
+      const { preferences } = await call("status");
+      await call("update_preferences", { preferences: { ...preferences, ...args[0] } });
+    `, change);
+    await this.press("Lock");
+    await this.see("Vault locked");
+    await this.unlock();
+    await this.settled();
+  }
+
+  /** The panels have arrived, and nothing moves any more. */
+  async settled() {
+    await this.find(By.css(".vault:not(.arriving)"));
+  }
+
+  /** The button that opens an item. */
+  item(title) {
+    return this.find(By.xpath(`//*[@data-id]//button[contains(@class, 'open')][.//*[text()=${quote(title)}]]`));
+  }
+
   async picture(name) {
     if (!PICTURES) return;
     await mkdir(PICTURES, { recursive: true });
+    // The first picture after a change can still show the page before it.
+    await this.driver.takeScreenshot();
     await writeFile(join(PICTURES, `${name}.png`), await this.driver.takeScreenshot(), "base64");
   }
 
   /** Checks this screen against the WCAG 2.2 AA rules that a program can check. */
   async accessible(name) {
+    if (PICTURES) await this.driver.sleep(500);
     await this.picture(name);
     const found = await this.driver.executeAsyncScript(`
       const done = arguments[arguments.length - 1];
@@ -239,7 +294,7 @@ class App {
     await this.press("I have it");
     await this.fill("Recovery key", key);
     await this.press("Finish");
-    await this.see("Vault unlocked");
+    await this.settled();
     return key;
   }
 

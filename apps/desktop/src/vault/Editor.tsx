@@ -8,7 +8,7 @@ import type { View } from "../bindings/View";
 import { call } from "../ipc";
 import { Button, Check, Dialog, Field, Form, IconButton, PasswordField, Select, StrengthMeter, TextField, useAction, useStrength, useToast } from "../ui";
 import { Generator } from "./Generator";
-import { folderOptions } from "./Sidebar";
+import { folderOptions } from "./Places";
 import { type ItemType, MAIN_FIELD, TYPES } from "./types";
 
 /** Starts a new item where the user is looking. */

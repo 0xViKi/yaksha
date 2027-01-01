@@ -1,48 +1,55 @@
-import { Accessibility, Clipboard, HardDrive, History, Info, KeyRound, Lock, type LucideIcon } from "lucide-react";
+import { Clipboard, HardDrive, History, Info, KeyRound, Keyboard, Lock, type LucideIcon, Palette } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
+import type { Accent } from "../bindings/Accent";
 import type { BackupView } from "../bindings/BackupView";
 import type { Preferences } from "../bindings/Preferences";
 import type { Report } from "../bindings/Report";
 import type { Status } from "../bindings/Status";
 import { count, day, duration, moment, size } from "../format";
-import { asError, call } from "../ipc";
+import { asError, call, changePreferences } from "../ipc";
 import { AFTER_LOCK } from "../locked/Locked";
 import { NewPassword, problemWith } from "../locked/NewPassword";
 import { SecretEntry, type SecretValue } from "../locked/SecretEntry";
-import { Button, Check, Confirm, Dialog, Form, Message, PasswordField, Select, useAction, useToast } from "../ui";
+import { Button, Check, Confirm, Dialog, Form, Message, Panel, PasswordField, Segments, Select, useAction, useToast } from "../ui";
 
-type Section = "locking" | "copying" | "look" | "backups" | "password" | "versions" | "about";
+export type Section = "look" | "locking" | "copying" | "backups" | "password" | "versions" | "keys" | "about";
 type Props = { status: Status; refresh: () => Promise<void>; update: (part: Partial<Preferences>) => void };
 
 const SECTIONS: Record<Section, { name: string; icon: LucideIcon; show: (props: Props) => React.ReactNode }> = {
+  look: { name: "Look", icon: Palette, show: Look },
   locking: { name: "Locking", icon: Lock, show: Locking },
   copying: { name: "Copying and privacy", icon: Clipboard, show: Copying },
-  look: { name: "Look and access", icon: Accessibility, show: Look },
   backups: { name: "Backups", icon: HardDrive, show: Backups },
   password: { name: "Password and recovery", icon: KeyRound, show: Password },
   versions: { name: "Older versions", icon: History, show: Versions },
+  keys: { name: "Keys", icon: Keyboard, show: Keys },
   about: { name: "About", icon: Info, show: About },
 };
 
 const times = (seconds: number[]): [number, string][] => seconds.map((s) => [s, duration(s)]);
 
-export function Settings({ status, refresh }: { status: Status; refresh: () => Promise<void> }) {
-  const [section, setSection] = useState<Section>("locking");
+export function Settings(
+  { status, refresh, section, setSection }: {
+    status: Status;
+    refresh: () => Promise<void>;
+    section: Section;
+    setSection: (section: Section) => void;
+  },
+) {
   const toast = useToast();
   const update = useCallback(async (part: Partial<Preferences>) => {
     try {
-      await call("update_preferences", { preferences: { ...status.preferences, ...part } });
+      await changePreferences(part);
       await refresh();
     } catch (error) {
       toast(asError(error).message);
     }
-  }, [status.preferences, refresh, toast]);
+  }, [refresh, toast]);
   const Show = SECTIONS[section].show;
   return (
-    <>
-      <nav className="glass pane list" aria-label="Settings">
-        <div className="list-title"><h2>Settings</h2></div>
+    <div className="settings">
+      <Panel as="nav" className="sections" aria-label="Settings">
         <ul>
           {(Object.keys(SECTIONS) as Section[]).map((key) => {
             const { name, icon: Icon } = SECTIONS[key];
@@ -55,12 +62,12 @@ export function Settings({ status, refresh }: { status: Status; refresh: () => P
             );
           })}
         </ul>
-      </nav>
-      <main className="glass pane detail settings" aria-label={SECTIONS[section].name}>
+      </Panel>
+      <Panel as="main" className="detail" inside="setting" aria-label={SECTIONS[section].name}>
         <h1>{SECTIONS[section].name}</h1>
         <Show status={status} refresh={refresh} update={update} />
-      </main>
-    </>
+      </Panel>
+    </div>
   );
 }
 
@@ -93,23 +100,66 @@ function Copying({ status: { preferences }, update }: Props) {
   );
 }
 
+const ACCENTS: [Accent, string][] = [
+  ["violet", "Violet"], ["cyan", "Cyan"], ["lime", "Lime"], ["plasma", "Plasma"], ["magenta", "Magenta"], ["solar", "Solar"], ["ember", "Ember"],
+];
+
 function Look({ status: { preferences }, update }: Props) {
   return (
     <>
-      <Select label="Theme" value={preferences.theme} options={[["system", "Same as the computer"], ["dark", "Dark"], ["light", "Light"]]}
+      <Segments label="Theme" value={preferences.theme} options={[["system", "Same as the computer"], ["dark", "Dark"], ["light", "Light"]]}
         hint="The lock screen is always dark." onChange={(theme) => update({ theme })} />
+      <fieldset className="swatches">
+        <legend>Colour</legend>
+        <div>
+          {ACCENTS.map(([accent, name]) => (
+            <label key={accent} data-accent={accent}>
+              <input type="radio" name="accent" checked={preferences.accent === accent} onChange={() => update({ accent })} />
+              <i aria-hidden />{name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <Segments label="Vault layout" value={preferences.layout} onChange={(layout) => update({ layout })}
+        options={[["hub", "Hub"], ["tiles", "Tiles"], ["focus", "Focus"], ["table", "Table"]]}
+        hint={{
+          hub: "Opens on favourites, recent items, health and backups.",
+          tiles: "Every item is a tile with its copy buttons.",
+          focus: "A slim list and one large item.",
+          table: "Rows you can sort, with the item below.",
+        }[preferences.layout]} />
+      <Segments label="Panels" value={preferences.panels} onChange={(panels) => update({ panels })}
+        options={[["notch", "Notch"], ["neon", "Neon"], ["frame", "Frame"]]} />
+      <Segments label="Buttons" value={preferences.buttons} onChange={(buttons) => update({ buttons })}
+        options={[["edge", "Light edge"], ["soft", "Soft"], ["capsule", "Capsule"], ["slant", "Slant"]]} />
+      <Segments label="Logo" value={preferences.logo} onChange={(logo) => update({ logo })} options={[["outline", "Outline"], ["filled", "Filled"]]} />
+      <Segments label="Motion" value={preferences.less_motion ? "calm" : "lively"} options={[["lively", "Lively"], ["calm", "Calm"]]}
+        hint="It is always calm when your computer asks for less motion." onChange={(motion) => update({ less_motion: motion === "calm" })} />
+      <Check label="Dim the other panels" hint="They step back while the pointer is on one." checked={preferences.dimming}
+        onChange={(dimming) => update({ dimming })} />
       <Select label="Text size" value={preferences.text_size}
         options={[90, 100, 110, 125, 150].map((percent) => [percent, `${percent}%`])}
         onChange={(text_size) => update({ text_size })} />
-      <Check label="Solid panels" hint="Easier to read, and lighter work for an older computer." checked={preferences.solid_panels}
-        onChange={(solid_panels) => update({ solid_panels })} />
-      <Check label="Less motion" checked={preferences.less_motion} onChange={(less_motion) => update({ less_motion })} />
-      <h2>Keyboard</h2>
-      <dl className="keys">
-        {[["Ctrl+K", "Search"], ["Ctrl+N", "New item"], ["Ctrl+G", "Password generator"], ["Ctrl+,", "Settings"], ["Ctrl+L", "Lock at once"], ["↑ ↓", "Move through the list"]]
-          .map(([keys, action]) => <div key={keys}><dt>{keys}</dt><dd>{action}</dd></div>)}
-      </dl>
+      <Check label="Solid panels" hint="Nothing behind the window shows through. Easier to read, and lighter work for an older computer."
+        checked={preferences.solid_panels} onChange={(solid_panels) => update({ solid_panels })} />
+      <Check label="Use a normal window" checked={preferences.normal_window}
+        hint="With your computer's own frame. Choose it if the corners around the lock screen are black. Turning it off again takes effect the next time Yaksha starts."
+        onChange={(normal_window) => update({ normal_window })} />
     </>
+  );
+}
+
+const KEYS: [string, string][] = [
+  ["Ctrl+K", "Find an item or do anything"], ["Ctrl+F", "Filter the list"], ["↑ ↓", "Move through the list"], ["Ctrl+C", "Copy the password, if no text is selected"],
+  ["Ctrl+B", "Copy the username"], ["Ctrl+U", "Open the website"], ["Ctrl+Shift+U", "Copy the website"], ["Ctrl+N", "New item"],
+  ["Ctrl+G", "Password generator"], ["Ctrl+,", "Settings"], ["Esc", "Close the item"], ["Ctrl+L", "Lock at once"],
+];
+
+function Keys() {
+  return (
+    <dl className="keys">
+      {KEYS.map(([keys, action]) => <div key={keys}><dt><kbd>{keys}</kbd></dt><dd>{action}</dd></div>)}
+    </dl>
   );
 }
 
@@ -290,8 +340,8 @@ function About({ status }: Props) {
         <Button onClick={() => call("show_files", { backups: false }).catch((error) => toast(asError(error).message))}>Show the file</Button>
       </div>
       <p className="quiet">
-        Open source under Apache 2.0. Passphrase words by the Electronic Frontier Foundation, CC BY 3.0 US. Chakra Petch and JetBrains Mono
-        under the SIL Open Font License.
+        Open source under Apache 2.0. Passphrase words by the Electronic Frontier Foundation, CC BY 3.0 US. Chakra Petch, Inter and JetBrains
+        Mono under the SIL Open Font License.
       </p>
     </>
   );

@@ -8,9 +8,10 @@ use yaksha_vault::{Field, Folder, FolderId, ItemId, Organiser, Secret, Summary, 
 use zeroize::Zeroizing;
 
 use crate::app::{App, CopyText, now};
+use crate::health::HealthCache;
 use crate::view::{
     Browse, Counts, Draft, DraftField, FieldView, FolderView, ItemView, Query, Row, Saved, TagView,
-    VersionView, View,
+    VersionView, View, What,
 };
 use crate::{AppError, strength};
 
@@ -20,7 +21,8 @@ const TYPES: [&str; 4] = ["login", "note", "api_key", "custom"];
 
 impl App {
     pub fn browse(&self, query: &Query) -> Result<Browse, AppError> {
-        let vault = &self.open()?.vault;
+        let open = self.open()?;
+        let (vault, health) = (&open.vault, &open.health);
         let organiser = vault.organiser();
         let text = query.text.trim();
         let found: BTreeSet<ItemId> = vault.search(text).into_iter().collect();
@@ -28,11 +30,19 @@ impl App {
             View::Folder(id) => inside(organiser, parse_id(id)?),
             _ => BTreeSet::new(),
         };
+        let now = now();
+        let troubled = match &query.view {
+            View::Weak => health.weak(),
+            View::Reused => health.reused(),
+            View::Old => health.old(now),
+            _ => BTreeSet::new(),
+        };
         let shown = |id: &ItemId, summary: &Summary| match &query.view {
             View::All | View::Trash => true,
             View::Favourites => organiser.favourites.contains(id),
             View::Type(wanted) => known_type(&summary.item_type) == wanted,
             View::Folder(_) => organiser.placement.get(id).is_some_and(|f| in_folders.contains(f)),
+            View::Weak | View::Reused | View::Old => troubled.contains(id),
             View::Tag(tag) => organiser.tags.get(id).is_some_and(|tags| tags.contains(tag)),
         };
 
@@ -53,14 +63,14 @@ impl App {
                 };
                 found && shown(id, summary)
             })
-            .map(|(id, _, summary)| row(*id, summary, organiser))
+            .map(|(id, _, summary)| row(*id, summary, organiser, health))
             .collect();
         rows.sort_by_cached_key(|row| (row.title.to_lowercase(), row.id.clone()));
 
         let mut counts = Counts {
             all: live.len() as u32,
             trash: trash.len() as u32,
-            old_trash: vault.suggested_for_removal(now(), TRASH_DAYS).len() as u32,
+            old_trash: vault.suggested_for_removal(now, TRASH_DAYS).len() as u32,
             ..Counts::default()
         };
         let mut by_folder: BTreeMap<FolderId, u32> = BTreeMap::new();
@@ -168,6 +178,26 @@ impl App {
             folder: organiser.placement.get(&item).map(ToString::to_string),
             tags: organiser.tags.get(&item).cloned().unwrap_or_default(),
         })
+    }
+
+    /// The username, main secret or first website of an item, for the clipboard.
+    pub fn copy_text_of(&mut self, id: &str, what: What) -> Result<CopyText, AppError> {
+        let id = parse_id(id)?;
+        let vault = &self.open_mut()?.vault;
+        let (_, summary) = find(vault, id)?;
+        let (text, missing): (CopyText, _) = match what {
+            What::Username => (summary.username.clone().into(), "This item has no username."),
+            What::Website => {
+                let first = summary.urls.first().cloned().unwrap_or_default();
+                (first.into(), "This item has no website.")
+            }
+            What::Password => {
+                let secret = vault.reveal(id, None)?;
+                let value = main_secret(&secret.fields).map(|field| field.value.clone());
+                (value.unwrap_or_default(), "This item has no password.")
+            }
+        };
+        if text.is_empty() { Err(AppError::invalid(missing)) } else { Ok(text) }
     }
 
     /// Saves a new item, or a new version of one if its content changed.
@@ -388,7 +418,14 @@ fn known_type(item_type: &str) -> &str {
     TYPES.into_iter().find(|known| *known == item_type).unwrap_or("custom")
 }
 
-fn row(id: ItemId, summary: &Summary, organiser: &Organiser) -> Row {
+/// Where an item keeps its main secret: the named field for it, or else the first hidden one.
+pub(crate) fn main_secret(fields: &[Field]) -> Option<&Field> {
+    let named = |name: &str| fields.iter().find(|f| f.name == name && !f.value.is_empty());
+    let hidden = || fields.iter().find(|f| f.concealed && !f.value.is_empty());
+    named("password").or_else(|| named("key")).or_else(hidden)
+}
+
+fn row(id: ItemId, summary: &Summary, organiser: &Organiser, health: &HealthCache) -> Row {
     let url = summary.urls.first().map(String::as_str).unwrap_or_default();
     Row {
         id: id.to_string(),
@@ -396,6 +433,13 @@ fn row(id: ItemId, summary: &Summary, organiser: &Organiser) -> Row {
         subtitle: if summary.username.is_empty() { url } else { &summary.username }.into(),
         item_type: known_type(&summary.item_type).into(),
         favourite: organiser.favourites.contains(&id),
+        website: url.into(),
+        modified: summary.modified,
+        has_username: !summary.username.is_empty(),
+        has_password: health
+            .has_password(id)
+            .unwrap_or_else(|| ["login", "api_key"].contains(&summary.item_type.as_str())),
+        strength: health.strength(id),
     }
 }
 

@@ -61,10 +61,15 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
     await app.press("Show password");
     const shown = await (await app.find(By.css(".shown-secret"))).getText();
     assert.equal(shown.length, 20);
+    await app.press("Show password in large type");
+    await app.find(By.css(".large-type b"));
+    assert.equal(await app.driver.executeScript("return [...document.querySelectorAll('.large-type b')].map((b) => b.textContent).join('')"), shown);
+    await app.accessible("7-large-type");
+    await app.press("Close");
     await app.accessible("7-item");
     await app.press("Hide password");
     await app.press("Copy password");
-    await app.see("Password copied.");
+    await app.see("The clipboard clears in");
     assert.equal(await app.clipboard(), shown);
     await app.wait(async () => (await app.clipboard()) === "", 15_000, "the clipboard was not cleared");
   });
@@ -81,7 +86,7 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
     await app.press("Use this version");
     await app.see("The older version is back.");
     await app.wait(async () =>
-      (await app.driver.findElement(By.css("main.detail")).getText()).includes("reader@example.com"), 10_000);
+      (await app.driver.findElement(By.css(".detail")).getText()).includes("reader@example.com"), 10_000);
   });
 
   await step("an edit is not lost by accident", async () => {
@@ -97,14 +102,19 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
   });
 
   await step("folders, favourites and search find it", async () => {
+    await app.press("Folders");
     await app.press("New folder");
     await app.fill("Name", "Town");
     await app.press("Create");
+    await app.see("Town");
+    await app.accessible("8-folders");
+    await app.press("Close folders");
     await app.press("Edit");
     await app.choose("Folder", "Town");
     await app.press("Save");
     await app.press("Favourite");
-    await app.find(By.css("[role=option] svg[aria-label=Favourite]"));
+    await app.press("All items");
+    await app.find(By.css("[data-id] svg[aria-label=Favourite]"));
     await app.driver.findElement(By.css("input[type=search]")).sendKeys("nothing like this");
     await app.see("Nothing here matches");
     await app.driver.findElement(By.css("input[type=search]")).sendKeys(Key.ESCAPE, "LIBRARY");
@@ -118,15 +128,15 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
     await app.press("Save");
     await app.press("Move to Trash");
     await app.see("is in Trash.");
-    await app.driver.findElement(By.xpath("//nav//button[.//*[text()='Trash']]")).click();
-    await (await app.find(By.xpath("//*[@role='option'][contains(., 'Old note')]"))).click();
+    await app.press("Trash");
+    await (await app.item("Old note")).click();
     await app.press("Put back");
     await app.see("is back in your vault.");
-    await app.driver.findElement(By.xpath("//nav//button[.//*[text()='All items']]")).click();
-    await (await app.find(By.xpath("//*[@role='option'][contains(., 'Old note')]"))).click();
+    await app.press("All items");
+    await (await app.item("Old note")).click();
     await app.press("Move to Trash");
-    await app.driver.findElement(By.xpath("//nav//button[.//*[text()='Trash']]")).click();
-    await (await app.find(By.xpath("//*[@role='option'][contains(., 'Old note')]"))).click();
+    await app.press("Trash");
+    await (await app.item("Old note")).click();
     await app.press("Delete forever");
     await app.fill("Master password", "wrong password here");
     await app.press("Delete forever");
@@ -139,7 +149,7 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
 
   await step("a backup is made and proves that it works", async () => {
     await app.press("Settings");
-    for (const [i, name] of ["Locking", "Copying and privacy", "Look and access", "Password and recovery", "Older versions", "About", "Backups"].entries()) {
+    for (const [i, name] of ["Look", "Locking", "Copying and privacy", "Password and recovery", "Older versions", "Keys", "About", "Backups"].entries()) {
       await app.press(name);
       await app.accessible(`10-settings-${i}`);
     }
@@ -154,7 +164,7 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
   });
 
   await step("locking removes everything from the page", async () => {
-    await app.press("Lock now");
+    await app.press("Lock");
     await app.see("Vault locked");
     const page = await app.driver.getPageSource();
     assert.ok(!page.includes("Library card") && !page.includes("reader@example.com"));
@@ -180,7 +190,7 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
     const next = await app.confirmKey();
     assert.notEqual(next, recoveryKey);
     await app.see("Library card");
-    await app.press("Lock now");
+    await app.press("Lock");
     await app.unlock(PASSWORD);
     await app.see("isn't the master password");
     await app.unlock(NEW_PASSWORD);

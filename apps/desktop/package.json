@@ -8,11 +8,12 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run src",
-    "e2e": "node --test e2e/*.test.mjs",
+    "e2e": "node --test --test-concurrency=2 e2e/*.test.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
     "@fontsource/chakra-petch": "^6.0.3",
+    "@fontsource/inter": "^6.0.3",
     "@fontsource/jetbrains-mono": "^6.0.3",
     "@tauri-apps/api": "^2.13.0",
     "lucide-react": "^1.98.0",

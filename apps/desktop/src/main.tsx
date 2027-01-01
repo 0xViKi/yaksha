@@ -1,10 +1,10 @@
-import "@fontsource/chakra-petch/400.css";
-import "@fontsource/chakra-petch/500.css";
 import "@fontsource/chakra-petch/600.css";
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/500.css";
+import "@fontsource/inter/600.css";
 import "@fontsource/jetbrains-mono/500.css";
 import "@fontsource/jetbrains-mono/700.css";
-import "../../../assets/brand/theme/tokens.css";
-import "../../../assets/brand/theme/glass.css";
+import "./theme.css";
 import "./styles.css";
 
 import { StrictMode } from "react";

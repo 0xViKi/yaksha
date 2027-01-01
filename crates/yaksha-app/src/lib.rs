@@ -8,6 +8,7 @@ mod app;
 mod backup;
 mod error;
 mod generator;
+mod health;
 mod items;
 mod keys;
 mod seen;
@@ -20,10 +21,12 @@ pub use backup::{BackupKind, BackupSource, BackupStatus, BackupView, Report};
 pub use error::{AppError, Code};
 pub use generator::{Generated, GeneratorOptions, Strength, generate, strength};
 pub use keys::{GroupCheck, KeyCheck, KeyPurpose, PendingKey};
-pub use settings::{Preferences, Theme};
+pub use settings::{
+    Accent, Buttons, HubList, Layout, LogoStyle, Panels, Preferences, Theme, WindowSize,
+};
 pub use view::{
-    Browse, Counts, Draft, DraftField, FieldView, FolderView, ItemView, Query, Row, Saved, TagView,
-    VersionView, View,
+    Browse, Counts, Draft, DraftField, FieldView, FolderView, Health, ItemView, Query, Row, Saved,
+    TagView, VersionView, View, What,
 };
 
 /// Derives the TypeScript type when tests run.
