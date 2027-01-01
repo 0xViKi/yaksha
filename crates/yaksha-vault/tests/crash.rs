@@ -397,39 +397,43 @@ fn lock_survives_a_second_open_in_the_same_process() {
     assert_eq!(open(&f.path).list().len(), 1);
 }
 
-/// A vault killed in the middle of a save: its journal is needed to repair it.
+/// Dies after writing only some pages of a change. A cache of one page makes SQLite write them
+/// before the commit, so this does not depend on when a kill lands.
+#[test]
+fn child_dies_halfway_through_a_change() {
+    let Some((path, _)) = child_input() else { return };
+    let conn = rusqlite::Connection::open(path).unwrap();
+    conn.execute_batch(
+        "PRAGMA synchronous = EXTRA; PRAGMA cache_size = 1; BEGIN EXCLUSIVE; \
+         UPDATE records SET key_nonce = randomblob(length(key_nonce));",
+    )
+    .unwrap();
+    std::process::abort();
+}
+
+/// A vault interrupted in the middle of a change: its journal is needed to repair it.
 fn interrupted_vault() -> (Fixture, PathBuf) {
     let f = fixture();
     let mut vault = open(&f.path);
-    vault.set_history_limit(HistoryLimit::R10).unwrap();
-    add(&mut vault, "start");
-    vault.lock();
-    let journal = f.folder.path().join("test.yaksha-journal");
-    let period = kill_period(&f);
-    for attempt in 0..500 {
-        let mut process = child("child_saves_in_a_loop", &f.path, &f.recovery).spawn().unwrap();
-        let mut first = String::new();
-        {
-            let mut out = BufReader::with_capacity(1, process.stdout.as_mut().unwrap());
-            while !first.contains("saved ") {
-                assert!(out.read_line(&mut first).unwrap() > 0, "the child stopped early");
-            }
-        }
-        std::thread::sleep(Duration::from_micros(attempt * 7919 % period));
-        process.kill().unwrap();
-        last_confirmed(process, &first);
-        // Keep only a case where the main file is really broken without its journal.
-        if fs::read(&journal).unwrap_or_default().iter().take(8).any(|b| *b != 0) {
-            let alone = f.folder.path().join("alone.yaksha");
-            fs::copy(&f.path, &alone).unwrap();
-            let broken = Vault::open_with_recovery_key_for_test(&alone, &f.recovery).is_err();
-            fs::remove_file(&alone).unwrap();
-            if broken {
-                return (f, journal);
-            }
-        }
+    let id = add(&mut vault, "start");
+    for revision in 1..9 {
+        vault.update(id, revision, summary("start"), secret(&"x".repeat(5000))).unwrap();
     }
-    panic!("no kill left a half-written vault");
+    vault.lock();
+    let status =
+        child("child_dies_halfway_through_a_change", &f.path, &f.recovery).status().unwrap();
+    assert!(!status.success());
+
+    let journal = f.folder.path().join("test.yaksha-journal");
+    assert!(fs::read(&journal).unwrap().iter().take(8).any(|b| *b != 0), "the journal is unused");
+    let alone = f.folder.path().join("alone.yaksha");
+    fs::copy(&f.path, &alone).unwrap();
+    assert!(
+        Vault::open_with_recovery_key_for_test(&alone, &f.recovery).is_err(),
+        "the file is whole without its journal"
+    );
+    fs::remove_file(&alone).unwrap();
+    (f, journal)
 }
 
 #[test]
