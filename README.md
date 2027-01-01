@@ -1,4 +1,7 @@
-<img src="assets/logo/yaksha-mark.svg" alt="Yaksha logo" width="96">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo/svg/logo-horizontal-on-dark.svg">
+  <img src="assets/brand/logo/svg/logo-horizontal-on-light.svg" alt="Yaksha" width="320">
+</picture>
 
 # Yaksha
 

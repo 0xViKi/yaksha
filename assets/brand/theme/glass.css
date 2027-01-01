@@ -1,0 +1,28 @@
+/* Frosted panel: rounded corners with one cut corner. Load tokens.css first. */
+.glass {
+  background: var(--pane);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--edge);
+  border-radius: 18px 18px 28px 18px;
+  corner-shape: round round bevel round; /* browsers without this show a rounded corner */
+  box-shadow: var(--shadow);
+}
+
+/* The "Vault unlocked" label. Always keep the padlock icon and the words. */
+.status-unlocked {
+  background: var(--unlocked);
+  color: var(--on-unlocked);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  border-radius: 10px 10px 14px 10px;
+  corner-shape: round round bevel round;
+  box-shadow: 0 0 22px rgba(205, 166, 255, 0.45);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
