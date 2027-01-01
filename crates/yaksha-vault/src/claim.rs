@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use crate::store::StoreError;
+use crate::file::StoreError;
 
 /// Device and file number, so that links to one file count as the same file.
 #[cfg(unix)]
@@ -24,11 +24,11 @@ struct FileId(std::path::PathBuf);
 static CLAIMED: Mutex<BTreeSet<FileId>> = Mutex::new(BTreeSet::new());
 
 /// The right to open one vault file. Drop it only after closing every handle.
-pub(crate) struct Claim(FileId);
+pub struct Claim(FileId);
 
 impl Claim {
     /// Fails with `InUse` if this process already uses the file.
-    pub(crate) fn take(path: &Path) -> Result<Self, StoreError> {
+    pub fn take(path: &Path) -> Result<Self, StoreError> {
         let id = file_id(path)?;
         if !claimed().insert(id.clone()) {
             return Err(StoreError::InUse);

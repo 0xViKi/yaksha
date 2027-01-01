@@ -49,6 +49,8 @@ pub enum Purpose {
     RecoveryCheck,
     ItemWrap,
     Manifest,
+    History,
+    HistoryNote,
 }
 
 impl Purpose {
@@ -60,6 +62,8 @@ impl Purpose {
             Self::RecoveryCheck => b"yaksha/v1/recovery-check",
             Self::ItemWrap => b"yaksha/v1/item-wrap",
             Self::Manifest => b"yaksha/v1/manifest",
+            Self::History => b"yaksha/v1/history",
+            Self::HistoryNote => b"yaksha/v1/history-note",
         }
     }
 }
@@ -93,7 +97,7 @@ pub fn check_value(input: &Key32, vault_id: &[u8; 16], purpose: Purpose) -> [u8;
     value
 }
 
-/// HMAC-SHA-256 under the manifest key.
+/// HMAC-SHA-256 under the manifest key or the history key.
 pub fn manifest_mac(key: &Key32, message: &[u8]) -> [u8; 32] {
     let mut mac = Hmac::<Sha256>::new_from_slice(key.bytes()).expect("HMAC accepts any key length");
     mac.update(message);

@@ -4,44 +4,39 @@
 //! nothing. Whether the content is authentic is decided later, by the manifest.
 
 use std::collections::BTreeSet;
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read};
-use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::fs::{File, OpenOptions};
+use std::io;
+use std::path::Path;
 
 use rusqlite::backup::{Backup, StepResult};
-use rusqlite::config::DbConfig;
-use rusqlite::limits::Limit;
-use rusqlite::{Connection, ErrorCode, OpenFlags, Row, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, Row, TransactionBehavior, params};
 use yaksha_crypto::{KdfParams, Sealed};
 
-use crate::claim::Claim;
+pub use crate::file::StoreError;
+use crate::file::{
+    Claim, MIN_ROW, Table, beside, blob, check_header, check_structure, check_tables, connect,
+    copy_bytes, integer, lift_work_limit, new_file, signed, unsigned,
+};
 use crate::format::{
     FORMAT_VERSION, Kind, MAX_CIPHERTEXT, RecordBody, RecordId, RecordRow, SlotRow, SlotType, State,
 };
 
-const APPLICATION_ID: u32 = 0x594B_5348;
+pub(crate) const APPLICATION_ID: u32 = 0x594B_5348;
 pub(crate) const USER_VERSION: u32 = 1;
-/// SQLite's code for a file that needs its journal played back, but is open only for reading.
-const READONLY_ROLLBACK: i32 = 776;
-const BUSY_TIMEOUT: Duration = Duration::from_millis(1000);
-/// No value or row in a valid vault is this large, so SQLite refuses to load one that is.
-const SQLITE_LENGTH_LIMIT: i32 = 3 * 1024 * 1024;
 
-/// Every record takes more bytes than this, even a permanently deleted one.
-const MIN_ROW: u64 = 16;
-
-const TABLES: [(&str, &str); 3] = [
+const TABLES: [Table; 3] = [
     (
         "meta",
         "CREATE TABLE meta (format_version INTEGER NOT NULL, vault_id BLOB NOT NULL, \
          generation INTEGER NOT NULL, manifest_tag BLOB NOT NULL)",
+        false,
     ),
     (
         "slots",
         "CREATE TABLE slots (slot_type INTEGER PRIMARY KEY, memory_kib INTEGER NOT NULL, \
          passes INTEGER NOT NULL, lanes INTEGER NOT NULL, salt BLOB NOT NULL, \
          check_value BLOB NOT NULL, nonce BLOB NOT NULL, wrapped_vault_key BLOB NOT NULL)",
+        false,
     ),
     (
         "records",
@@ -49,78 +44,12 @@ const TABLES: [(&str, &str); 3] = [
          kind INTEGER NOT NULL, state INTEGER NOT NULL, key_nonce BLOB NOT NULL, \
          wrapped_key BLOB NOT NULL, summary_nonce BLOB NOT NULL, summary_ct BLOB NOT NULL, \
          secret_nonce BLOB NOT NULL, secret_ct BLOB NOT NULL, PRIMARY KEY (item_id, revision))",
+        true,
     ),
 ];
 
 const RECORD_COLUMNS: &str = "item_id, revision, kind, state, key_nonce, wrapped_key, \
      summary_nonce, summary_ct, secret_nonce, secret_ct";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[non_exhaustive]
-pub enum StoreError {
-    #[error("a file with this name already exists")]
-    AlreadyExists,
-    #[error("the file was not found")]
-    NotFound,
-    #[error("this is not a Yaksha vault")]
-    NotAVault,
-    #[error("the vault is in use by another window or program")]
-    InUse,
-    #[error("the vault was made by a newer version of Yaksha")]
-    NewerVersion,
-    #[error("the vault file is damaged")]
-    Malformed,
-    /// Open the vault normally, which finishes or undoes the interrupted save.
-    #[error("the vault was interrupted while saving, so open it normally first")]
-    Interrupted,
-    /// Joining it to another vault would ruin that vault. The old vault may still need it.
-    #[error("a journal file left by another vault with this name is in the way")]
-    LeftoverJournal,
-    #[error("the disk is full")]
-    DiskFull,
-    #[error("the change does not fit the current state of the vault")]
-    Conflict,
-    #[error("the file could not be read or written ({0})")]
-    Io(io::ErrorKind),
-    #[error("the vault database reported error {0}")]
-    Database(i32),
-}
-
-impl From<io::Error> for StoreError {
-    fn from(error: io::Error) -> Self {
-        match error.kind() {
-            io::ErrorKind::AlreadyExists => Self::AlreadyExists,
-            io::ErrorKind::NotFound => Self::NotFound,
-            io::ErrorKind::StorageFull => Self::DiskFull,
-            kind => Self::Io(kind),
-        }
-    }
-}
-
-/// Keeps only the error code, because SQLite messages can contain file paths.
-impl From<rusqlite::Error> for StoreError {
-    fn from(error: rusqlite::Error) -> Self {
-        let rusqlite::Error::SqliteFailure(failure, _) = error else {
-            return match error {
-                rusqlite::Error::QueryReturnedNoRows => Self::NotFound,
-                _ => Self::Malformed,
-            };
-        };
-        match failure.code {
-            ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked => Self::InUse,
-            ErrorCode::DiskFull => Self::DiskFull,
-            ErrorCode::NotADatabase => Self::NotAVault,
-            ErrorCode::DatabaseCorrupt | ErrorCode::TooBig | ErrorCode::OperationInterrupted => {
-                Self::Malformed
-            }
-            ErrorCode::ConstraintViolation => Self::Conflict,
-            ErrorCode::ReadOnly if failure.extended_code.get() == READONLY_ROLLBACK => {
-                Self::Interrupted
-            }
-            _ => Self::Database(failure.extended_code.get()),
-        }
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Meta {
@@ -162,7 +91,7 @@ impl Store {
         path: &Path,
         meta: &Meta,
         slots: &[SlotRow; 2],
-        first: &RecordRow,
+        rows: impl IntoIterator<Item = Result<RecordRow, StoreError>>,
     ) -> Result<Self, StoreError> {
         new_file(path, |path| {
             let claim = Claim::take(path)?;
@@ -171,7 +100,7 @@ impl Store {
             conn.pragma_update(None, "application_id", APPLICATION_ID)?;
             conn.pragma_update(None, "user_version", USER_VERSION)?;
             let tx = conn.transaction_with_behavior(TransactionBehavior::Exclusive)?;
-            for (_, sql) in TABLES {
+            for (_, sql, _) in TABLES {
                 tx.execute(sql, [])?;
             }
             tx.execute(
@@ -179,7 +108,9 @@ impl Store {
                 params![FORMAT_VERSION, meta.vault_id, signed(meta.generation)?, meta.manifest_tag],
             )?;
             write_slots(&tx, slots)?;
-            insert_record(&tx, first)?;
+            for row in rows {
+                insert_record(&tx, &row?)?;
+            }
             tx.commit()?;
             Ok(Self::new(conn, claim))
         })
@@ -192,7 +123,7 @@ impl Store {
 
     pub(crate) fn open_version(path: &Path, version: u32) -> Result<Self, StoreError> {
         let claim = Claim::take(path)?;
-        check_header(&claim, path, version)?;
+        check_header(&claim, path, APPLICATION_ID, USER_VERSION, version)?;
         let mut conn = connect(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         // With exclusive locking, the lock outlives this empty transaction.
         conn.execute_batch("BEGIN EXCLUSIVE; COMMIT")?;
@@ -204,9 +135,9 @@ impl Store {
     /// Opens a damaged file for salvage. Only `meta` and `slots` are known to be well formed.
     pub fn open_read_only(path: &Path) -> Result<Self, StoreError> {
         let claim = Claim::take(path)?;
-        check_header(&claim, path, USER_VERSION)?;
+        check_header(&claim, path, APPLICATION_ID, USER_VERSION, USER_VERSION)?;
         let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        check_tables(&conn)?;
+        check_tables(&conn, &TABLES)?;
         check_meta_and_slots(&conn)?;
         Ok(Self::new(conn, claim))
     }
@@ -423,7 +354,7 @@ impl Store {
 /// If a save was interrupted, its journal comes along, so that the copy can be repaired.
 pub(crate) fn duplicate_file(from: &Path, to: &Path) -> Result<(), StoreError> {
     let claim = Claim::take(from)?;
-    check_header(&claim, from, USER_VERSION)?;
+    check_header(&claim, from, APPLICATION_ID, USER_VERSION, USER_VERSION)?;
     new_file(to, |to| {
         copy_bytes(File::open(from)?, OpenOptions::new().write(true).open(to)?)?;
         match File::open(beside(from, "-journal")) {
@@ -434,119 +365,9 @@ pub(crate) fn duplicate_file(from: &Path, to: &Path) -> Result<(), StoreError> {
     })
 }
 
-fn copy_bytes(mut from: File, mut to: File) -> Result<(), StoreError> {
-    io::copy(&mut from, &mut to)?;
-    Ok(to.sync_all()?)
-}
-
-/// SQLite would play a journal with this name into a new vault and ruin it. It is not removed
-/// here, because it may be the only way to repair the vault it belongs to.
-pub(crate) fn refuse_leftover_journal(path: &Path) -> Result<(), StoreError> {
-    for suffix in ["-journal", "-wal"] {
-        if beside(path, suffix).try_exists()? {
-            return Err(StoreError::LeftoverJournal);
-        }
-    }
-    Ok(())
-}
-
-/// The name SQLite uses for a file that belongs to the one at `path`.
-fn beside(path: &Path, suffix: &str) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(suffix);
-    name.into()
-}
-
-/// Claims the name, runs `fill`, and removes the file again if that fails.
-fn new_file<T>(
-    path: &Path,
-    fill: impl FnOnce(&Path) -> Result<T, StoreError>,
-) -> Result<T, StoreError> {
-    refuse_leftover_journal(path)?;
-    File::create_new(path)?;
-    fill(path).inspect_err(|_| remove_vault_file(path))
-}
-
-/// Removes a file this library just made, with its rollback journal.
-pub(crate) fn remove_vault_file(path: &Path) {
-    let _ = fs::remove_file(path);
-    let _ = fs::remove_file(beside(path, "-journal"));
-}
-
-/// Checks identity and version from the raw header, before SQLite touches the file.
-pub(crate) fn check_header(_: &Claim, path: &Path, expected: u32) -> Result<(), StoreError> {
-    let mut header = [0; 100];
-    match File::open(path)?.read_exact(&mut header) {
-        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Err(StoreError::NotAVault),
-        result => result?,
-    }
-    let integer = |at: usize| u32::from_be_bytes(header[at..at + 4].try_into().expect("4 bytes"));
-    if !header.starts_with(b"SQLite format 3\0") || integer(68) != APPLICATION_ID {
-        return Err(StoreError::NotAVault);
-    }
-    let version = integer(60);
-    if version > USER_VERSION {
-        return Err(StoreError::NewerVersion);
-    }
-    // Bytes 18 and 19 are 1 for a rollback journal and 2 for a write-ahead log.
-    if version != expected || header[18..20] != [1, 1] {
-        return Err(StoreError::Malformed);
-    }
-    Ok(())
-}
-
-/// Connects with a limit on work, because even the settings below make SQLite read the file.
-fn connect(path: &Path, flags: OpenFlags) -> Result<Connection, StoreError> {
-    let mut conn = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
-    limit_work(&mut conn, path)?;
-    conn.busy_timeout(BUSY_TIMEOUT)?;
-    conn.set_limit(Limit::SQLITE_LIMIT_LENGTH, SQLITE_LENGTH_LIMIT)?;
-    conn.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0)?;
-    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
-    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)?;
-    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER, false)?;
-    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_VIEW, false)?;
-    conn.execute_batch(
-        "PRAGMA locking_mode = EXCLUSIVE;
-         PRAGMA synchronous = EXTRA;
-         PRAGMA fullfsync = ON;
-         PRAGMA secure_delete = ON;
-         PRAGMA temp_store = MEMORY;
-         PRAGMA cell_size_check = ON;
-         PRAGMA mmap_size = 0;",
-    )?;
-    Ok(conn)
-}
-
-/// Stops SQLite when it has done far more work than a file of this size can need.
-///
-/// A hostile file can list the same pages over and over, even in the schema, which SQLite reads
-/// before anything here can check it.
-fn limit_work(conn: &mut Connection, path: &Path) -> Result<(), StoreError> {
-    const INTERVAL: i32 = 1000;
-    const STEPS_PER_ROW: u64 = 1000;
-    let rows = fs::metadata(path)?.len() / MIN_ROW;
-    let mut calls_left = 1000 + rows * STEPS_PER_ROW / INTERVAL as u64;
-    let stop = move || {
-        calls_left = calls_left.saturating_sub(1);
-        calls_left == 0
-    };
-    Ok(conn.progress_handler(INTERVAL, Some(stop))?)
-}
-
-fn lift_work_limit(conn: &mut Connection) -> Result<(), StoreError> {
-    Ok(conn.progress_handler(0, None::<fn() -> bool>)?)
-}
-
 fn check_shape(conn: &Connection) -> Result<(), StoreError> {
-    check_tables(conn)?;
-    // This must come before reading any table in full. It visits each page once, while a
-    // hostile file can make an ordinary read repeat pages almost forever. It also matters for
-    // saving: a broken page structure could destroy good records.
-    let structure: String = conn.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))?;
-    if structure != "ok" {
-        return Err(StoreError::Malformed);
-    }
+    check_tables(conn, &TABLES)?;
+    check_structure(conn)?;
     check_meta_and_slots(conn)?;
     // `IS NOT TRUE` also catches a rule that is NULL.
     let bad: bool = conn.query_row(
@@ -558,20 +379,6 @@ fn check_shape(conn: &Connection) -> Result<(), StoreError> {
         |row| row.get(0),
     )?;
     if bad { Err(StoreError::Malformed) } else { Ok(()) }
-}
-
-/// The tables must be exactly ours, so a file cannot bring its own triggers or views.
-fn check_tables(conn: &Connection) -> Result<(), StoreError> {
-    let mut query = conn.prepare(
-        "SELECT name, sql FROM sqlite_schema WHERE name <> 'sqlite_autoindex_records_1' \
-         OR type <> 'index' OR tbl_name <> 'records' OR sql IS NOT NULL LIMIT 4",
-    )?;
-    let found = query
-        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
-        .collect::<Result<Vec<_>, _>>()?;
-    let ours = found.len() == TABLES.len()
-        && TABLES.iter().all(|(name, sql)| found.iter().any(|(n, s)| n == name && s == sql));
-    if ours { Ok(()) } else { Err(StoreError::Malformed) }
 }
 
 fn check_meta_and_slots(conn: &Connection) -> Result<(), StoreError> {
@@ -609,14 +416,6 @@ fn check_meta_and_slots(conn: &Connection) -> Result<(), StoreError> {
         }
     }
     Ok(())
-}
-
-fn integer(column: &str) -> String {
-    format!("typeof({column}) = 'integer'")
-}
-
-fn blob(column: &str, length: usize) -> String {
-    format!("typeof({column}) = 'blob' AND length({column}) = {length}")
 }
 
 /// SQL that is true for a well-formed record. `length` does not load the field.
@@ -730,16 +529,6 @@ fn write_slots(conn: &Connection, slots: &[SlotRow; 2]) -> Result<(), StoreError
 
 fn one_row(changed: usize) -> Result<(), StoreError> {
     if changed == 1 { Ok(()) } else { Err(StoreError::Conflict) }
-}
-
-/// SQLite integers are signed, so larger values cannot be stored.
-fn signed(value: u64) -> Result<i64, StoreError> {
-    i64::try_from(value).map_err(|_| StoreError::Conflict)
-}
-
-fn unsigned(row: &Row, column: usize) -> rusqlite::Result<u64> {
-    let value: i64 = row.get(column)?;
-    u64::try_from(value).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(column, value))
 }
 
 #[cfg(test)]

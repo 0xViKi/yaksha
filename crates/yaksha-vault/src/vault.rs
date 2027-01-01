@@ -1,9 +1,7 @@
 //! Creating, opening and changing a vault.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{self, OpenOptions};
-use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -15,6 +13,7 @@ use yaksha_crypto::{
 use zeroize::Zeroizing;
 
 use crate::copy::CopyReport;
+use crate::file::PendingFile;
 use crate::format::{
     FormatError, Kind, Part, RecordBody, RecordDigest, RecordId, RecordRow, SlotRow, SlotType,
     State, digest, manifest_tag, pad, record_aad, slot_aad, unpad,
@@ -22,7 +21,7 @@ use crate::format::{
 use crate::model::{Empty, HistoryLimit, ItemId, Organiser, Secret, Summary, decode, encode};
 use crate::policy::{PasswordProblem, check_new_password};
 use crate::seen::SeenGenerations;
-use crate::store::{Change, Meta, Store, StoreError, refuse_leftover_journal, remove_vault_file};
+use crate::store::{Change, Meta, Store, StoreError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -85,9 +84,9 @@ impl From<PasswordProblem> for VaultError {
 
 /// The vault key and the two keys derived from it.
 pub(crate) struct Keys {
-    vault: Key32,
+    pub(crate) vault: Key32,
     item: Key32,
-    manifest: Key32,
+    pub(crate) manifest: Key32,
 }
 
 impl Keys {
@@ -165,6 +164,34 @@ impl Keys {
             secret: part(Part::Secret, secret)?,
         };
         Ok(RecordRow { id, body: Some(body) })
+    }
+
+    /// The same record with its key wrapped under `new`, leaving the content as it is.
+    pub(crate) fn relocked(
+        &self,
+        vault_id: &[u8; 16],
+        row: &RecordRow,
+        new: &Self,
+    ) -> Result<RecordRow, VaultError> {
+        let mut row = row.clone();
+        if row.body.is_some() {
+            let record_key = self.record_key(vault_id, &row)?;
+            let aad = record_aad(Part::RecordKey, vault_id, &row.id);
+            let key = wrap(&new.item, &aad, &record_key)?;
+            if let Some(body) = &mut row.body {
+                body.key = key;
+            }
+        }
+        Ok(row)
+    }
+
+    pub(crate) fn organiser_row(
+        &self,
+        vault_id: &[u8; 16],
+        id: RecordId,
+        organiser: &Organiser,
+    ) -> Result<RecordRow, VaultError> {
+        self.seal_record(vault_id, id, &encode(organiser)?, &encode(&Empty::new())?)
     }
 
     fn record_key(&self, vault_id: &[u8; 16], row: &RecordRow) -> Result<Key32, VaultError> {
@@ -308,70 +335,12 @@ impl NewVault {
         let meta = Meta { vault_id: self.vault_id, generation: 1, manifest_tag: tag };
 
         let pending = PendingFile::new(path)?;
-        drop(Store::create(&pending.path, &meta, &self.slots, &first)?);
+        drop(Store::create(&pending.path, &meta, &self.slots, [Ok(first)])?);
         let (password, recovery) = (&self.password, &self.recovery);
         Vault::load(Store::open(&pending.path)?, |s, id| unlock_with_password(s, id, password))?;
         Vault::load(Store::open(&pending.path)?, |s, id| unlock_with_recovery(s, id, recovery))?;
         pending.publish(path)?;
         Vault::load(Store::open(path)?, |s, id| unlock_with_recovery(s, id, recovery))
-    }
-}
-
-/// A file under a temporary name in the target folder. It is removed unless published.
-pub(crate) struct PendingFile {
-    pub(crate) path: PathBuf,
-}
-
-impl PendingFile {
-    pub(crate) fn new(target: &Path) -> Result<Self, VaultError> {
-        if target.try_exists().map_err(StoreError::from)? {
-            return Err(StoreError::AlreadyExists.into());
-        }
-        refuse_leftover_journal(target)?;
-        Self::beside(target)
-    }
-
-    /// Picks an unused name in the same folder as `path`.
-    pub(crate) fn beside(path: &Path) -> Result<Self, VaultError> {
-        let name = format!(".yaksha-{}.tmp", ItemId::generate()?);
-        Ok(Self { path: path.with_file_name(name) })
-    }
-
-    /// Gives the file its final name, without ever replacing another file.
-    pub(crate) fn publish(self, target: &Path) -> Result<(), StoreError> {
-        refuse_leftover_journal(target)?;
-        // A hard link cannot replace a file, unlike a rename. `drop` removes the other name.
-        match fs::hard_link(&self.path, target) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(e.into()),
-            Err(_) => {
-                // Some filesystems have no hard links. Claim the name first, then replace
-                // the empty file made here.
-                OpenOptions::new().write(true).create_new(true).open(target)?;
-                fs::rename(&self.path, target).inspect_err(|_| {
-                    let _ = fs::remove_file(target);
-                })?;
-            }
-        }
-        sync_folder(target)
-    }
-}
-
-/// Makes a new or changed file name survive a power cut, where the system allows it.
-pub(crate) fn sync_folder(file: &Path) -> Result<(), StoreError> {
-    #[cfg(unix)]
-    {
-        let folder = file.parent().filter(|p| !p.as_os_str().is_empty());
-        fs::File::open(folder.unwrap_or(Path::new(".")))?.sync_all()?;
-    }
-    #[cfg(not(unix))]
-    let _ = file;
-    Ok(())
-}
-
-impl Drop for PendingFile {
-    fn drop(&mut self) {
-        remove_vault_file(&self.path);
     }
 }
 
@@ -488,6 +457,10 @@ impl Vault {
 
     /// Closes the file and wipes the keys and summaries, as far as Rust allows.
     pub fn lock(self) {}
+
+    pub(crate) fn meta(&self) -> &Meta {
+        &self.meta
+    }
 
     pub fn id(&self) -> &[u8; 16] {
         &self.meta.vault_id
@@ -690,6 +663,23 @@ impl Vault {
         if current.state == state { Ok(current.revision) } else { Err(VaultError::WrongState) }
     }
 
+    /// Saves content that the item had before, or makes a new item if it is gone.
+    pub(crate) fn save_again(
+        &mut self,
+        id: ItemId,
+        mut summary: Summary,
+        secret: Secret,
+    ) -> Result<ItemId, VaultError> {
+        summary.modified = now();
+        match self.items.get(&id).map(|current| current.revision) {
+            Some(revision) => {
+                self.save(id, revision + 1, State::Live, summary, &secret)?;
+                Ok(id)
+            }
+            None => self.add(summary, secret),
+        }
+    }
+
     fn change_state(&mut self, id: ItemId, from: State, to: State) -> Result<(), VaultError> {
         let revision = self.current(id, from)?;
         let secret = self.reveal(id, None)?;
@@ -727,8 +717,7 @@ impl Vault {
             kind: Kind::Organiser,
             state: State::Live,
         };
-        let (summary, secret) = (encode(organiser)?, encode(&Empty::new())?);
-        self.keys.seal_record(&self.meta.vault_id, id, &summary, &secret)
+        self.keys.organiser_row(&self.meta.vault_id, id, organiser)
     }
 
     /// Stored revision numbers, oldest first.
@@ -744,7 +733,7 @@ impl Vault {
     }
 
     /// Reads one stored revision and checks that it is the one the manifest covered.
-    fn row(&self, id: ItemId, revision: u64) -> Result<RecordRow, VaultError> {
+    pub(crate) fn row(&self, id: ItemId, revision: u64) -> Result<RecordRow, VaultError> {
         let expected = self.digests.get(&(id.0, revision)).ok_or(VaultError::NotFound)?;
         let row = match self.store.record(&id.0, revision) {
             Err(StoreError::NotFound) => return Err(VaultError::DamagedOrModified),
@@ -757,28 +746,22 @@ impl Vault {
         unlock_with_password(&self.slots, &self.meta.vault_id, password).map(drop)
     }
 
-    /// Wraps every record key under `keys`, leaving the content as it is.
-    pub(crate) fn rewrapped(&self, keys: &Keys) -> Result<Vec<RewrappedKey>, VaultError> {
-        let vault_id = &self.meta.vault_id;
-        let mut all = Vec::new();
-        for (item_id, revision) in self.digests.keys() {
-            let mut row = self.row(ItemId(*item_id), *revision)?;
-            if row.body.is_none() {
-                continue;
+    /// Wraps every record key under `keys`, by the digest the row has now.
+    pub(crate) fn rewrapped(&self, keys: &Keys) -> Result<Rewrapped, VaultError> {
+        let mut all = Rewrapped::new();
+        for ((item_id, revision), sha256) in &self.digests {
+            let row = self.row(ItemId(*item_id), *revision)?;
+            let row = self.keys.relocked(&self.meta.vault_id, &row, keys)?;
+            let digest = digest(&row);
+            if let Some(body) = row.body {
+                all.insert(*sha256, (digest, body.key));
             }
-            let record_key = self.keys.record_key(vault_id, &row)?;
-            let aad = record_aad(Part::RecordKey, vault_id, &row.id);
-            let key = wrap(&keys.item, &aad, &record_key)?;
-            if let Some(body) = &mut row.body {
-                body.key = key.clone();
-            }
-            all.push(RewrappedKey { digest: digest(&row), key });
         }
         Ok(all)
     }
 
     /// Every stored revision as the manifest lists it.
-    fn record_digests(&self) -> impl Iterator<Item = RecordDigest> {
+    pub(crate) fn record_digests(&self) -> impl Iterator<Item = RecordDigest> {
         self.digests.iter().map(|((item_id, revision), sha256)| RecordDigest {
             item_id: *item_id,
             revision: *revision,
@@ -791,13 +774,13 @@ impl Vault {
         let Edit { put, remove, slots, rekey } = edit;
         let (keys, rewrapped) = match rekey {
             Some((keys, rewrapped)) => (keys, rewrapped),
-            None => (Arc::clone(&self.keys), vec![]),
+            None => (Arc::clone(&self.keys), Arc::default()),
         };
         let mut changed: Vec<RecordDigest> = put.iter().map(digest).collect();
         let mut rewrap = Vec::with_capacity(rewrapped.len());
-        for RewrappedKey { digest, key } in rewrapped {
-            changed.push(digest);
-            rewrap.push((digest.item_id, digest.revision, key));
+        for (digest, key) in rewrapped.values() {
+            changed.push(*digest);
+            rewrap.push((digest.item_id, digest.revision, key.clone()));
         }
 
         // Everything that is removed or replaced, so the rest carries over unchanged.
@@ -837,14 +820,11 @@ pub(crate) struct Edit {
     pub(crate) remove: Vec<([u8; 16], u64)>,
     pub(crate) slots: Option<[SlotRow; 2]>,
     /// A new vault key, with every record key wrapped under it.
-    pub(crate) rekey: Option<(Arc<Keys>, Vec<RewrappedKey>)>,
+    pub(crate) rekey: Option<(Arc<Keys>, Arc<Rewrapped>)>,
 }
 
-/// A record key wrapped again, and the digest its row will then have.
-pub(crate) struct RewrappedKey {
-    digest: RecordDigest,
-    key: Sealed,
-}
+/// Record keys wrapped again: the digest of each row before, its digest afterwards, and the key.
+pub(crate) type Rewrapped = BTreeMap<[u8; 32], (RecordDigest, Sealed)>;
 
 fn now() -> i64 {
     let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
