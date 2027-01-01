@@ -55,7 +55,7 @@ test("everything works with the keyboard alone", async (t) => {
       await app.find(By.xpath(`//h1[text()='${name}']`));
     }
     await app.shortcut("k");
-    await app.driver.wait(async () => (await focused(app)).startsWith("Search"), 5000);
+    await app.wait(async () => (await focused(app)).startsWith("Search"), 5000);
     await app.keys(Key.ARROW_DOWN, Key.HOME);
     await app.find(By.xpath("//h1[text()='Bakery']"));
     await app.keys(Key.ARROW_DOWN);
@@ -80,7 +80,7 @@ test("everything works with the keyboard alone", async (t) => {
       assert.equal(outside, false, "the focus left the dialog");
     }
     await app.keys(Key.ESCAPE);
-    await app.driver.wait(async () => !(await app.driver.findElements(By.css("dialog"))).length, 5000);
+    await app.wait(async () => !(await app.driver.findElements(By.css("dialog"))).length, 5000);
     assert.equal(await focused(app), before);
   });
 
@@ -88,7 +88,7 @@ test("everything works with the keyboard alone", async (t) => {
     await app.shortcut(",");
     await app.press("Look and access");
     await app.choose("Theme", "Light");
-    await app.driver.wait(async () => (await app.driver.executeScript("return document.documentElement.dataset.theme")) === "light", 5000);
+    await app.wait(async () => (await app.driver.executeScript("return document.documentElement.dataset.theme")) === "light", 5000);
     await app.accessible("20-settings-light");
     await app.press("Settings");
     await (await app.find(By.xpath("//*[@role='option'][contains(., 'Cinema')]"))).click();

@@ -66,7 +66,7 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
     await app.press("Copy password");
     await app.see("Password copied.");
     assert.equal(await app.clipboard(), shown);
-    await app.driver.wait(async () => (await app.clipboard()) === "", 15_000, "the clipboard was not cleared");
+    await app.wait(async () => (await app.clipboard()) === "", 15_000, "the clipboard was not cleared");
   });
 
   await step("an older version comes back", async () => {
@@ -80,7 +80,7 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
     await app.accessible("8-history");
     await app.press("Use this version");
     await app.see("The older version is back.");
-    await app.driver.wait(async () =>
+    await app.wait(async () =>
       (await app.driver.findElement(By.css("main.detail")).getText()).includes("reader@example.com"), 10_000);
   });
 

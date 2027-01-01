@@ -103,8 +103,19 @@ class App {
     this.driver = null;
   }
 
+  /** Waits, and on failure says what the page shows. Everything in it is made up. */
+  async wait(condition, time = WAIT, message = "") {
+    try {
+      return await this.driver.wait(condition, time, message);
+    } catch (cause) {
+      await this.picture(`failed-${Date.now()}`);
+      const page = await this.driver.executeScript("return document.body.innerText").catch(String);
+      throw new Error(`${cause.message}\nThe page shows:\n${page.replace(/\n+/g, "\n").slice(0, 1500)}`, { cause });
+    }
+  }
+
   find(locator) {
-    return this.driver.wait(until.elementLocated(locator), WAIT, `waiting for ${locator}`);
+    return this.wait(until.elementLocated(locator), WAIT, `waiting for ${locator}`);
   }
 
   async see(text) {
@@ -113,14 +124,14 @@ class App {
 
   async gone(text) {
     const locator = By.xpath(`//*[text()[contains(normalize-space(.), ${quote(text)})]]`);
-    await this.driver.wait(async () => !(await this.driver.findElements(locator)).length, WAIT, `still there: ${text}`);
+    await this.wait(async () => !(await this.driver.findElements(locator)).length, WAIT, `still there: ${text}`);
   }
 
   /** Presses a button by the name a screen reader gives it. In an open dialog, only there. */
   async press(name) {
     const button = `button[normalize-space(.)=${quote(name)} or @aria-label=${quote(name)} or starts-with(@aria-label, ${quote(`${name} (`)})]`;
     const locator = By.xpath(`//dialog[@open]//${button} | //body[not(.//dialog[@open])]//${button}`);
-    await this.driver.wait(async () => {
+    await this.wait(async () => {
       for (const element of await this.driver.findElements(locator)) {
         try {
           if (!(await element.isDisplayed()) || !(await element.isEnabled())) continue;

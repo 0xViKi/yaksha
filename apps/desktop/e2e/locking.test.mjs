@@ -20,11 +20,11 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
     await app.unlock();
     await app.press("Settings");
     await app.choose("Lock when nobody uses the vault for", "30 s");
-    await app.driver.wait(async () => {
+    await app.wait(async () => {
       const alert = await app.driver.findElements(By.css(".clock [role=alert]"));
       return alert[0] && (await alert[0].getAttribute("textContent")).includes("The vault locks soon.");
     }, 10_000, "no warning");
-    await app.driver.wait(
+    await app.wait(
       async () => (await app.driver.getPageSource()).includes("Locked because nobody used it"), 45_000, "did not lock",
     );
   });
@@ -47,7 +47,7 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
       const button = await app.driver.findElement(By.xpath("//button[normalize-space(.)='Unlock']"));
       if (!(await button.isEnabled())) break;
       await button.click();
-      await app.driver.wait(async () => (await app.driver.findElements(By.css("[role=alert]"))).length, 20_000);
+      await app.wait(async () => (await app.driver.findElements(By.css("[role=alert]"))).length, 20_000);
     }
     await app.see("Too many wrong tries.");
   });
@@ -56,7 +56,7 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
     await app.quit();
     await app.open();
     await app.see("Vault locked");
-    await app.driver.wait(async () => {
+    await app.wait(async () => {
       await app.unlock(PASSWORD);
       await app.driver.sleep(1500);
       return (await app.driver.getPageSource()).includes("Vault unlocked");

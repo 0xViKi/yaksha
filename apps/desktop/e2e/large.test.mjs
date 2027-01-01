@@ -29,7 +29,7 @@ test("10,000 items stay quick", async (t) => {
   const search = await app.driver.findElement(By.css("input[type=search]"));
   const started = Date.now();
   await search.sendKeys("site 04321");
-  await app.driver.wait(async () => (await app.driver.findElements(By.css("[role=option]"))).length === 1, 5000);
+  await app.wait(async () => (await app.driver.findElements(By.css("[role=option]"))).length === 1, 5000);
   t.diagnostic(`typing and searching took ${Date.now() - started} ms`);
   assert.ok(Date.now() - started < 2000);
 
