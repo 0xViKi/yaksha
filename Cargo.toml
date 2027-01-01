@@ -20,7 +20,7 @@ hmac = { version = "0.13", features = ["zeroize"] }
 proptest = "1"
 rusqlite = { version = "0.44", default-features = false, features = ["backup", "bundled", "hooks", "limits"] }
 serde = "1"
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
 sha2 = { version = "0.11", features = ["zeroize"] }
 subtle = "2.6"
 tempfile = "3"

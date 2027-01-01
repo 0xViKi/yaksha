@@ -222,7 +222,7 @@ Locking clears the vault key, derived keys, summaries and open secrets, and clos
 
 ### Copy and restore
 
-An encrypted copy is made with SQLite’s backup function, then reopened and verified. Restore always creates a separate file, verifies it and shows its date and item count. It never replaces a healthy vault automatically. A copy uses the same password and recovery key as the vault at that moment.
+An encrypted copy is made with SQLite’s backup function, then reopened and verified. Restore always creates a separate file, verifies it and shows its date and item count. It never replaces a healthy vault automatically. It accepts the password or the recovery key. Creating, copying and restoring refuse a name that has a leftover SQLite journal beside it, because SQLite would play that journal into the new vault. A copy uses the same password and recovery key as the vault at that moment.
 
 ### Failures
 

@@ -10,4 +10,4 @@ No password manager can protect an unlocked vault on a computer controlled by an
 
 ## Reporting a problem
 
-A private reporting address will be added before the code is made public. Do not include real passwords, keys or vault files in a report.
+The code is public, but there is no private reporting address yet. Until there is one, open an issue that only asks for a private contact, without describing the problem. Do not include real passwords, keys or vault files in a report.

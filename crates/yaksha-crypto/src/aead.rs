@@ -2,7 +2,7 @@ use chacha20poly1305::aead::{Aead, Payload};
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305};
 use zeroize::Zeroizing;
 
-use crate::{CryptoError, Key32, random_bytes};
+use crate::{CryptoError, Key32, random_bytes, wipe_used_stack};
 
 /// An XChaCha20-Poly1305 ciphertext, with its tag at the end, and the nonce it used.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,18 +34,19 @@ fn encrypt(
     aad: &[u8],
     plaintext: &[u8],
 ) -> Result<Sealed, CryptoError> {
-    let ciphertext = XChaCha20Poly1305::new(key.bytes().into())
-        .encrypt(&nonce.into(), Payload { msg: plaintext, aad })
-        .map_err(|_| CryptoError::TooLarge)?;
+    let result = XChaCha20Poly1305::new(key.bytes().into())
+        .encrypt(&nonce.into(), Payload { msg: plaintext, aad });
+    wipe_used_stack();
+    let ciphertext = result.map_err(|_| CryptoError::TooLarge)?;
     Ok(Sealed { nonce, ciphertext })
 }
 
 /// Decrypts. Any change to the key, `aad`, nonce or ciphertext is an error.
 pub fn open(key: &Key32, aad: &[u8], sealed: &Sealed) -> Result<Zeroizing<Vec<u8>>, CryptoError> {
-    XChaCha20Poly1305::new(key.bytes().into())
-        .decrypt(&sealed.nonce.into(), Payload { msg: &sealed.ciphertext, aad })
-        .map(Zeroizing::new)
-        .map_err(|_| CryptoError::Authentication)
+    let result = XChaCha20Poly1305::new(key.bytes().into())
+        .decrypt(&sealed.nonce.into(), Payload { msg: &sealed.ciphertext, aad });
+    wipe_used_stack();
+    result.map(Zeroizing::new).map_err(|_| CryptoError::Authentication)
 }
 
 /// Encrypts one key under another.

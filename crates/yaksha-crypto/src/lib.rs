@@ -4,6 +4,8 @@
 //! Nothing here returns key bytes, except through the `test-vectors` feature.
 #![forbid(unsafe_code)]
 
+use zeroize::Zeroize;
+
 mod aead;
 mod kdf;
 mod key;
@@ -19,6 +21,16 @@ pub use recovery::RecoveryKey;
 /// Fills `buffer` from the operating system's random generator.
 pub fn random_bytes(buffer: &mut [u8]) -> Result<(), CryptoError> {
     getrandom::fill(buffer).map_err(|_| CryptoError::Random)
+}
+
+/// Overwrites the stack that a function called just before this one used.
+///
+/// The cipher leaves the last blocks of the plaintext there, out of reach of its own wiping.
+#[inline(never)]
+pub(crate) fn wipe_used_stack() {
+    let mut used = [0u8; 16 * 1024];
+    used.zeroize();
+    std::hint::black_box(&used);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

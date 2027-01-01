@@ -6,8 +6,8 @@ use common::*;
 use rusqlite::Connection;
 use yaksha_vault::store::StoreError;
 use yaksha_vault::{
-    Recovery, Upgrade, Vault, VaultError, restore_copy, salvage, salvage_with_recovery_key,
-    upgrade, upgrade_for_test,
+    Recovery, Upgrade, Vault, VaultError, restore_copy, restore_copy_with_recovery_key, salvage,
+    salvage_with_recovery_key, upgrade, upgrade_for_test,
 };
 
 fn five_items() -> Fixture {
@@ -113,11 +113,12 @@ fn salvage_reads_what_it_can() {
         assert!(matches!(try_open(&f.path, PASSWORD), Err(VaultError::DamagedOrModified)));
 
         let salvaged = salvage(&f.path, PASSWORD).unwrap();
-        let mut titles: Vec<_> = salvaged.readable.iter().map(|(s, _)| s.title.as_str()).collect();
+        let mut titles: Vec<_> =
+            salvaged.readable.iter().map(|(_, s, _)| s.title.as_str()).collect();
         titles.sort_unstable();
         assert_eq!(titles, ["a", "c", "d", "e"], "{damage}");
         assert_eq!(salvaged.unreadable, 1, "{damage}");
-        assert!(salvaged.readable.iter().all(|(s, x)| *x == secret(&format!("pw-{}", s.title))));
+        assert!(salvaged.readable.iter().all(|(_, s, x)| *x == secret(&format!("pw-{}", s.title))));
         assert_eq!(fs::read(&f.path).unwrap(), before);
         assert_eq!(fs::read_dir(f.folder.path()).unwrap().count(), 1);
     }
@@ -130,11 +131,11 @@ fn salvage_falls_back_to_an_older_revision() {
     let id = add(&mut vault, "old");
     vault.update(id, 1, summary("new"), secret("new")).unwrap();
     vault.lock();
-    assert_eq!(salvage(&f.path, PASSWORD).unwrap().readable[0].0.title, "new");
+    assert_eq!(salvage(&f.path, PASSWORD).unwrap().readable[0].1.title, "new");
     damage_item(&f);
     let salvaged = salvage(&f.path, PASSWORD).unwrap();
     assert_eq!((salvaged.readable.len(), salvaged.unreadable), (1, 1));
-    assert_eq!(salvaged.readable[0].0.title, "old");
+    assert_eq!(salvaged.readable[0].1.title, "old");
 }
 
 #[test]
@@ -227,4 +228,49 @@ fn salvage_version(path: &std::path::Path) -> i64 {
 fn vault_can_move_between_threads() {
     fn is_send<T: Send>() {}
     is_send::<Vault>();
+}
+
+#[test]
+fn restore_with_the_recovery_key_alone() {
+    let f = five_items();
+    let target = f.path.with_file_name("restored.yaksha");
+    let before = fs::read(&f.path).unwrap();
+    let other = fixture().recovery;
+    assert!(matches!(
+        restore_copy_with_recovery_key(&f.path, &other, &target),
+        Err(VaultError::WrongRecoveryOrDamagedSlot)
+    ));
+    assert!(!target.exists());
+    let report = restore_copy_with_recovery_key(&f.path, &f.recovery, &target).unwrap();
+    assert_eq!(report.items, 5);
+    assert_eq!(fs::read(&f.path).unwrap(), before);
+
+    let recovery =
+        Recovery::begin(&target, &f.recovery, "test only: copper lantern 77", KDF).unwrap();
+    let shown = recovery.recovery_display();
+    assert_eq!(recovery.finish(&shown).unwrap().list().len(), 5);
+}
+
+#[test]
+fn salvage_reports_and_returns_the_organiser() {
+    let f = five_items();
+    let mut vault = open(&f.path);
+    let mut organiser = vault.organiser().clone();
+    let favourite = vault.list()[2].0;
+    organiser.favourites.insert(favourite);
+    vault.set_organiser(organiser.clone()).unwrap();
+    vault.lock();
+
+    let salvaged = salvage(&f.path, PASSWORD).unwrap();
+    assert!(salvaged.organiser.as_ref() == Some(&organiser));
+    assert!(salvaged.readable.iter().any(|(id, ..)| *id == favourite));
+    assert_eq!(salvaged.unreadable, 0);
+
+    Connection::open(&f.path)
+        .unwrap()
+        .execute("UPDATE records SET summary_ct = zeroblob(length(summary_ct)) WHERE kind = 2", [])
+        .unwrap();
+    let salvaged = salvage(&f.path, PASSWORD).unwrap();
+    assert!(salvaged.organiser.is_none());
+    assert_eq!((salvaged.readable.len(), salvaged.unreadable), (5, 2));
 }

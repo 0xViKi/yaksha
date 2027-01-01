@@ -75,5 +75,5 @@ jobs:
           tool: cargo-fuzz
       - run: |
           mkdir -p "fuzz/corpus/${{ matrix.target }}"
-          cargo fuzz run "${{ matrix.target }}" "fuzz/corpus/${{ matrix.target }}" samples -- \
+          cargo fuzz run --target x86_64-unknown-linux-gnu "${{ matrix.target }}" "fuzz/corpus/${{ matrix.target }}" samples -- \
             -max_total_time=60 -timeout=10 -rss_limit_mb=2048

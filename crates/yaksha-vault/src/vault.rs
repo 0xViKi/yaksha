@@ -22,7 +22,7 @@ use crate::format::{
 use crate::model::{Empty, HistoryLimit, ItemId, Organiser, Secret, Summary, decode, encode};
 use crate::policy::{PasswordProblem, check_new_password};
 use crate::seen::SeenGenerations;
-use crate::store::{Change, Meta, Store, StoreError, remove_vault_file};
+use crate::store::{Change, Meta, Store, StoreError, refuse_leftover_journal, remove_vault_file};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -198,6 +198,14 @@ impl Keys {
         self.open_part(vault_id, row, Part::Summary)
     }
 
+    pub(crate) fn open_organiser(
+        &self,
+        vault_id: &[u8; 16],
+        row: &RecordRow,
+    ) -> Result<Organiser, VaultError> {
+        self.open_part(vault_id, row, Part::Summary)
+    }
+
     pub(crate) fn open_secret(
         &self,
         vault_id: &[u8; 16],
@@ -319,6 +327,7 @@ impl PendingFile {
         if target.try_exists().map_err(StoreError::from)? {
             return Err(StoreError::AlreadyExists.into());
         }
+        refuse_leftover_journal(target)?;
         Self::beside(target)
     }
 
@@ -330,6 +339,7 @@ impl PendingFile {
 
     /// Gives the file its final name, without ever replacing another file.
     pub(crate) fn publish(self, target: &Path) -> Result<(), StoreError> {
+        refuse_leftover_journal(target)?;
         // A hard link cannot replace a file, unlike a rename. `drop` removes the other name.
         match fs::hard_link(&self.path, target) {
             Ok(()) => {}
@@ -379,6 +389,9 @@ struct Current {
 }
 
 /// An open vault. Dropping or locking it wipes the keys and summaries.
+///
+/// Never open the vault's file with other code while this exists, not even to read it. On Linux
+/// and macOS, closing that handle would silently let other programs change the vault.
 pub struct Vault {
     pub(crate) store: Store,
     meta: Meta,
@@ -452,8 +465,7 @@ impl Vault {
                     vault.items.insert(id, Current { revision, state, summary });
                 }
                 Kind::Organiser if vault.organiser_revision == 0 => {
-                    vault.organiser =
-                        vault.keys.open_part(&vault.meta.vault_id, &row, Part::Summary)?;
+                    vault.organiser = vault.keys.open_organiser(&vault.meta.vault_id, &row)?;
                     vault.organiser_id = id;
                     vault.organiser_revision = revision;
                 }

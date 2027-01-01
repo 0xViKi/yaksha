@@ -4,7 +4,7 @@ use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
-use crate::{CryptoError, random_bytes};
+use crate::{CryptoError, random_bytes, wipe_used_stack};
 
 /// A 256-bit key. It is wiped when dropped and its bytes never leave this crate.
 ///
@@ -68,6 +68,7 @@ fn expand(input: &Key32, vault_id: &[u8; 16], purpose: Purpose, out: &mut [u8; 3
     Hkdf::<Sha256>::new(Some(vault_id), input.bytes())
         .expand(purpose.info(), out)
         .expect("32 bytes is a valid HKDF-SHA-256 output length");
+    wipe_used_stack();
 }
 
 /// Derives the key for one purpose.

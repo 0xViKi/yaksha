@@ -4,7 +4,7 @@ use argon2::{Algorithm, Argon2, Block, Params, Version};
 use unicode_normalization::UnicodeNormalization;
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::{CryptoError, Key32};
+use crate::{CryptoError, Key32, wipe_used_stack};
 
 /// Argon2id settings. They come from an untrusted file, so they are checked before use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +48,7 @@ pub fn password_secret(
             memory.as_mut_slice(),
         );
     memory.iter_mut().for_each(Zeroize::zeroize);
+    wipe_used_stack();
     result.map_err(|_| CryptoError::KdfLimits)?;
     Ok(secret)
 }

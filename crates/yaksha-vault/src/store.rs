@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::backup::{Backup, StepResult};
@@ -15,12 +15,15 @@ use rusqlite::limits::Limit;
 use rusqlite::{Connection, ErrorCode, OpenFlags, Row, TransactionBehavior, params};
 use yaksha_crypto::{KdfParams, Sealed};
 
+use crate::claim::Claim;
 use crate::format::{
     FORMAT_VERSION, Kind, MAX_CIPHERTEXT, RecordBody, RecordId, RecordRow, SlotRow, SlotType, State,
 };
 
 const APPLICATION_ID: u32 = 0x594B_5348;
 pub(crate) const USER_VERSION: u32 = 1;
+/// SQLite's code for a file that needs its journal played back, but is open only for reading.
+const READONLY_ROLLBACK: i32 = 776;
 const BUSY_TIMEOUT: Duration = Duration::from_millis(1000);
 /// No value or row in a valid vault is this large, so SQLite refuses to load one that is.
 const SQLITE_LENGTH_LIMIT: i32 = 3 * 1024 * 1024;
@@ -67,6 +70,12 @@ pub enum StoreError {
     NewerVersion,
     #[error("the vault file is damaged")]
     Malformed,
+    /// Open the vault normally, which finishes or undoes the interrupted save.
+    #[error("the vault was interrupted while saving, so open it normally first")]
+    Interrupted,
+    /// Joining it to another vault would ruin that vault. The old vault may still need it.
+    #[error("a journal file left by another vault with this name is in the way")]
+    LeftoverJournal,
     #[error("the disk is full")]
     DiskFull,
     #[error("the change does not fit the current state of the vault")]
@@ -105,6 +114,9 @@ impl From<rusqlite::Error> for StoreError {
                 Self::Malformed
             }
             ErrorCode::ConstraintViolation => Self::Conflict,
+            ErrorCode::ReadOnly if failure.extended_code.get() == READONLY_ROLLBACK => {
+                Self::Interrupted
+            }
             _ => Self::Database(failure.extended_code.get()),
         }
     }
@@ -137,7 +149,9 @@ impl Change {
 
 /// An open vault file. It holds the exclusive lock until it is dropped.
 pub struct Store {
+    // Dropped in this order: the claim must outlast the connection.
     conn: Connection,
+    _claim: Claim,
     #[cfg(feature = "test-hooks")]
     fail_next_commit: bool,
 }
@@ -151,6 +165,7 @@ impl Store {
         first: &RecordRow,
     ) -> Result<Self, StoreError> {
         new_file(path, |path| {
+            let claim = Claim::take(path)?;
             let mut conn = connect(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
             lift_work_limit(&mut conn)?;
             conn.pragma_update(None, "application_id", APPLICATION_ID)?;
@@ -166,7 +181,7 @@ impl Store {
             write_slots(&tx, slots)?;
             insert_record(&tx, first)?;
             tx.commit()?;
-            Ok(Self::new(conn))
+            Ok(Self::new(conn, claim))
         })
     }
 
@@ -176,27 +191,30 @@ impl Store {
     }
 
     pub(crate) fn open_version(path: &Path, version: u32) -> Result<Self, StoreError> {
-        check_header(path, version)?;
+        let claim = Claim::take(path)?;
+        check_header(&claim, path, version)?;
         let mut conn = connect(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         // With exclusive locking, the lock outlives this empty transaction.
         conn.execute_batch("BEGIN EXCLUSIVE; COMMIT")?;
         check_shape(&conn)?;
         lift_work_limit(&mut conn)?;
-        Ok(Self::new(conn))
+        Ok(Self::new(conn, claim))
     }
 
     /// Opens a damaged file for salvage. Only `meta` and `slots` are known to be well formed.
     pub fn open_read_only(path: &Path) -> Result<Self, StoreError> {
-        check_header(path, USER_VERSION)?;
+        let claim = Claim::take(path)?;
+        check_header(&claim, path, USER_VERSION)?;
         let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         check_tables(&conn)?;
         check_meta_and_slots(&conn)?;
-        Ok(Self::new(conn))
+        Ok(Self::new(conn, claim))
     }
 
-    fn new(conn: Connection) -> Self {
+    fn new(conn: Connection, claim: Claim) -> Self {
         Self {
             conn,
+            _claim: claim,
             #[cfg(feature = "test-hooks")]
             fail_next_commit: false,
         }
@@ -401,13 +419,42 @@ impl Store {
 }
 
 /// Copies a closed vault byte for byte to a new file, without opening it as a database.
+///
+/// If a save was interrupted, its journal comes along, so that the copy can be repaired.
 pub(crate) fn duplicate_file(from: &Path, to: &Path) -> Result<(), StoreError> {
-    check_header(from, USER_VERSION)?;
+    let claim = Claim::take(from)?;
+    check_header(&claim, from, USER_VERSION)?;
     new_file(to, |to| {
-        let mut target = OpenOptions::new().write(true).open(to)?;
-        io::copy(&mut File::open(from)?, &mut target)?;
-        Ok(target.sync_all()?)
+        copy_bytes(File::open(from)?, OpenOptions::new().write(true).open(to)?)?;
+        match File::open(beside(from, "-journal")) {
+            Ok(journal) => copy_bytes(journal, File::create_new(beside(to, "-journal"))?),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.into()),
+        }
     })
+}
+
+fn copy_bytes(mut from: File, mut to: File) -> Result<(), StoreError> {
+    io::copy(&mut from, &mut to)?;
+    Ok(to.sync_all()?)
+}
+
+/// SQLite would play a journal with this name into a new vault and ruin it. It is not removed
+/// here, because it may be the only way to repair the vault it belongs to.
+pub(crate) fn refuse_leftover_journal(path: &Path) -> Result<(), StoreError> {
+    for suffix in ["-journal", "-wal"] {
+        if beside(path, suffix).try_exists()? {
+            return Err(StoreError::LeftoverJournal);
+        }
+    }
+    Ok(())
+}
+
+/// The name SQLite uses for a file that belongs to the one at `path`.
+fn beside(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
 }
 
 /// Claims the name, runs `fill`, and removes the file again if that fails.
@@ -415,20 +462,19 @@ fn new_file<T>(
     path: &Path,
     fill: impl FnOnce(&Path) -> Result<T, StoreError>,
 ) -> Result<T, StoreError> {
-    OpenOptions::new().write(true).create_new(true).open(path)?;
+    refuse_leftover_journal(path)?;
+    File::create_new(path)?;
     fill(path).inspect_err(|_| remove_vault_file(path))
 }
 
 /// Removes a file this library just made, with its rollback journal.
 pub(crate) fn remove_vault_file(path: &Path) {
-    let mut journal = path.as_os_str().to_owned();
-    journal.push("-journal");
     let _ = fs::remove_file(path);
-    let _ = fs::remove_file(journal);
+    let _ = fs::remove_file(beside(path, "-journal"));
 }
 
 /// Checks identity and version from the raw header, before SQLite touches the file.
-pub(crate) fn check_header(path: &Path, expected: u32) -> Result<(), StoreError> {
+pub(crate) fn check_header(_: &Claim, path: &Path, expected: u32) -> Result<(), StoreError> {
     let mut header = [0; 100];
     match File::open(path)?.read_exact(&mut header) {
         Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Err(StoreError::NotAVault),
@@ -694,4 +740,32 @@ fn signed(value: u64) -> Result<i64, StoreError> {
 fn unsigned(row: &Row, column: usize) -> rusqlite::Result<u64> {
     let value: i64 = row.get(column)?;
     u64::try_from(value).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(column, value))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// These cannot be noticed by killing a process, only by a power cut or a disk image.
+    #[test]
+    fn durability_and_wiping_are_on() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("x");
+        File::create(&path).unwrap();
+        let conn = connect(&path, OpenFlags::SQLITE_OPEN_READ_WRITE).unwrap();
+        for (name, expected) in [
+            ("synchronous", 3),
+            ("fullfsync", 1),
+            ("secure_delete", 1),
+            ("temp_store", 2),
+            ("cell_size_check", 1),
+        ] {
+            let found: i64 = conn.pragma_query_value(None, name, |r| r.get(0)).unwrap();
+            assert_eq!(found, expected, "{name}");
+        }
+        for (name, expected) in [("journal_mode", "delete"), ("locking_mode", "exclusive")] {
+            let found: String = conn.pragma_query_value(None, name, |r| r.get(0)).unwrap();
+            assert_eq!(found, expected, "{name}");
+        }
+    }
 }

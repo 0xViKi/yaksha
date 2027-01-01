@@ -3,11 +3,15 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use yaksha_crypto::RecoveryKey;
+
 use crate::VaultError;
+use crate::claim::Claim;
+use crate::format::SlotRow;
 #[cfg(feature = "test-hooks")]
 use crate::store::StoreError;
 use crate::store::{Store, USER_VERSION, check_header, duplicate_file};
-use crate::vault::{PendingFile, Vault, unlock_with_password};
+use crate::vault::{Keys, PendingFile, Vault, unlock_with_password, unlock_with_recovery};
 
 /// What a verified copy holds, for the user to compare.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,11 +52,28 @@ pub fn restore_copy(
     password: &str,
     new_path: &Path,
 ) -> Result<CopyReport, VaultError> {
+    restore(copy, new_path, |slots, vault_id| unlock_with_password(slots, vault_id, password))
+}
+
+/// Like `restore_copy`, for a forgotten password. Use `Recovery` on the new file afterwards, so
+/// that the copy itself stays as it is.
+pub fn restore_copy_with_recovery_key(
+    copy: &Path,
+    recovery: &str,
+    new_path: &Path,
+) -> Result<CopyReport, VaultError> {
+    let recovery = RecoveryKey::parse(recovery)?;
+    restore(copy, new_path, |slots, vault_id| unlock_with_recovery(slots, vault_id, &recovery))
+}
+
+fn restore(
+    copy: &Path,
+    new_path: &Path,
+    unlock: impl FnOnce(&[SlotRow; 2], &[u8; 16]) -> Result<Arc<Keys>, VaultError>,
+) -> Result<CopyReport, VaultError> {
     let pending = PendingFile::new(new_path)?;
     duplicate_file(copy, &pending.path)?;
-    let restored = Vault::load(Store::open(&pending.path)?, |slots, vault_id| {
-        unlock_with_password(slots, vault_id, password)
-    })?;
+    let restored = Vault::load(Store::open(&pending.path)?, unlock)?;
     let report = restored.report();
     restored.lock();
     pending.publish(new_path)?;
@@ -69,7 +90,7 @@ pub enum Upgrade {
 
 /// Brings a vault to the current format. Version 1 is the first, so there is nothing to do yet.
 pub fn upgrade(path: &Path, _password: &str) -> Result<Upgrade, VaultError> {
-    check_header(path, USER_VERSION)?;
+    check_header(&Claim::take(path)?, path, USER_VERSION)?;
     Ok(Upgrade::AlreadyCurrent)
 }
 

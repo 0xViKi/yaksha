@@ -8,7 +8,7 @@ use yaksha_crypto::RecoveryKey;
 
 use crate::VaultError;
 use crate::format::{Kind, SlotRow};
-use crate::model::{Secret, Summary};
+use crate::model::{ItemId, Organiser, Secret, Summary};
 use crate::store::Store;
 use crate::vault::{Keys, unlock_with_password, unlock_with_recovery};
 
@@ -18,7 +18,10 @@ use crate::vault::{Keys, unlock_with_password, unlock_with_recovery};
 /// and that deleted items may reappear.
 pub struct Salvage {
     /// The newest readable revision of each item, including items in Trash.
-    pub readable: Vec<(Summary, Secret)>,
+    pub readable: Vec<(ItemId, Summary, Secret)>,
+    /// The newest readable folders, tags and favourites. They can mention items that are missing
+    /// from `readable`.
+    pub organiser: Option<Organiser>,
     /// Stored revisions that could not be read.
     pub unreadable: u64,
 }
@@ -42,13 +45,24 @@ fn read(
     let keys = unlock(&store.slots()?, &vault_id)?;
 
     let mut newest: BTreeMap<[u8; 16], (u64, Summary, Secret)> = BTreeMap::new();
+    let mut organiser: Option<(u64, Organiser)> = None;
     let mut unreadable = 0;
     store.for_each_readable(|row| {
         let Some(row) = row else {
             unreadable += 1;
             return;
         };
-        if row.body.is_none() || row.id.kind == Kind::Organiser {
+        if row.body.is_none() {
+            return;
+        }
+        if row.id.kind == Kind::Organiser {
+            match keys.open_organiser(&vault_id, &row) {
+                Ok(found) if organiser.as_ref().is_none_or(|(r, _)| *r < row.id.revision) => {
+                    organiser = Some((row.id.revision, found));
+                }
+                Ok(_) => {}
+                Err(_) => unreadable += 1,
+            }
             return;
         }
         let parts = (keys.open_summary(&vault_id, &row), keys.open_secret(&vault_id, &row));
@@ -61,6 +75,9 @@ fn read(
             newest.insert(row.id.item_id, (revision, summary, secret));
         }
     })?;
-    let readable = newest.into_values().map(|(_, summary, secret)| (summary, secret)).collect();
-    Ok(Salvage { readable, unreadable })
+    let readable = newest
+        .into_iter()
+        .map(|(id, (_, summary, secret))| (ItemId(id), summary, secret))
+        .collect();
+    Ok(Salvage { readable, organiser: organiser.map(|(_, o)| o), unreadable })
 }

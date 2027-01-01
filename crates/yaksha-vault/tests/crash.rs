@@ -73,6 +73,18 @@ fn killed_saves_keep_the_last_confirmed_state() {
     assert!(interrupted > 0, "no kill interrupted a save, so this tested nothing");
 }
 
+/// A period that covers a few saves on this disk, in microseconds. Kills are spread over it.
+fn kill_period(f: &Fixture) -> u64 {
+    let mut vault = Vault::open_with_recovery_key_for_test(&f.path, &f.recovery).unwrap();
+    let started = std::time::Instant::now();
+    for _ in 0..10 {
+        let (id, revision, _) = vault.list()[0];
+        let title = format!("generation {}", vault.generation() + 1);
+        vault.update(id, revision, summary(&title), secret(&"x".repeat(5000))).unwrap();
+    }
+    (started.elapsed().as_micros() as u64 * 3 / 10).clamp(2_000, 400_000)
+}
+
 fn kill_repeatedly(worker: u32, kills: u32) -> u32 {
     let f = fixture();
     let mut vault = open(&f.path);
@@ -80,6 +92,7 @@ fn kill_repeatedly(worker: u32, kills: u32) -> u32 {
     add(&mut vault, "start");
     vault.lock();
     let journal = f.folder.path().join("test.yaksha-journal");
+    let period = kill_period(&f);
 
     let mut interrupted = 0;
     for kill in 0..kills {
@@ -91,8 +104,8 @@ fn kill_repeatedly(worker: u32, kills: u32) -> u32 {
                 assert!(out.read_line(&mut first).unwrap() > 0, "the child stopped early");
             }
         }
-        // Spread the kills evenly over 10 ms, in steps that do not follow the save rhythm.
-        let wait = u64::from(kill * 7919 + worker * 2503) % 10_000;
+        // Steps that do not follow the rhythm of the saves.
+        let wait = u64::from(kill * 7919 + worker * 2503) % period;
         std::thread::sleep(Duration::from_micros(wait));
         process.kill().unwrap();
         let confirmed = last_confirmed(process, &first);
@@ -246,6 +259,223 @@ fn nothing_leaks_to_disk_or_logs() {
     assert!(String::from_utf8_lossy(&log).contains("DamagedOrModified") || log.len() > 200);
     assert!(leaks(&log).is_empty(), "the log contains {:?}", leaks(&log));
     assert!(!String::from_utf8_lossy(&log).contains("no-such-folder"), "the log contains a path");
+}
+
+/// Letter `i` of a text that is never written out whole, so that searching for it finds only
+/// copies made by the vault.
+#[cfg(target_os = "linux")]
+fn hidden_letter(i: usize) -> u8 {
+    b'G' + ((i * i + 5 * i + 3) % 17) as u8
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn child_stores_hidden_text() {
+    let Some((path, recovery)) = child_input() else { return };
+    let mut vault = Vault::open_with_recovery_key_for_test(&path, &recovery).unwrap();
+    let text: String = (0..32).map(|i| char::from(hidden_letter(i))).collect();
+    // Line breaks, quotes and accents are escaped or stored differently in JSON.
+    let text = format!("one\ntwo \"three\" \\ é\t{text}").repeat(40);
+    let mut secret = secret(&text);
+    secret.notes = text.clone();
+    let mut summary = summary(&text);
+    summary.urls = vec![text];
+    vault.add(summary, secret).unwrap();
+}
+
+#[cfg(target_os = "linux")]
+fn hidden_text_in_memory() -> usize {
+    use std::io::{Seek, SeekFrom};
+    let maps = fs::read_to_string("/proc/self/maps").unwrap();
+    let mut memory = fs::File::open("/proc/self/mem").unwrap();
+    let mut hits = 0;
+    let mut block = vec![0; 1 << 20];
+    for line in maps.lines().filter(|l| l.contains(" rw")) {
+        let (start, end) = line.split_once(' ').unwrap().0.split_once('-').unwrap();
+        let (mut at, end) =
+            (u64::from_str_radix(start, 16).unwrap(), u64::from_str_radix(end, 16).unwrap());
+        while at < end {
+            let length = (end - at).min(block.len() as u64) as usize;
+            let own = block.as_ptr() as u64;
+            if memory.seek(SeekFrom::Start(at)).is_err()
+                || memory.read_exact(&mut block[..length]).is_err()
+            {
+                break;
+            }
+            // Skip this function's own buffer.
+            if at + (length as u64) <= own || at >= own + block.len() as u64 {
+                hits += block[..length]
+                    .windows(32)
+                    .filter(|w| w.iter().enumerate().all(|(i, b)| *b == hidden_letter(i)))
+                    .count();
+            }
+            at += length as u64;
+        }
+    }
+    hits
+}
+
+/// Prints how often the text is in memory while it is open, and after closing it.
+#[cfg(target_os = "linux")]
+#[test]
+fn child_reads_hidden_text() {
+    let Some((path, recovery)) = child_input() else { return };
+    let vault = Vault::open_with_recovery_key_for_test(&path, &recovery).unwrap();
+    let id = vault.list()[0].0;
+    for _ in 0..5 {
+        drop(vault.reveal(id, None).unwrap());
+        drop(vault.history(id).unwrap());
+    }
+    let open = vault.reveal(id, None).unwrap();
+    let while_open = hidden_text_in_memory();
+    drop(open);
+    vault.lock();
+    println!("result {while_open} {}", hidden_text_in_memory());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn closed_secrets_are_not_left_in_memory() {
+    let f = fixture();
+    assert!(child("child_stores_hidden_text", &f.path, &f.recovery).status().unwrap().success());
+    let output = child("child_reads_hidden_text", &f.path, &f.recovery).output().unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    let counts = text.split_once("result ").expect("the child reports").1;
+    let counts: Vec<usize> =
+        counts.lines().next().unwrap().split(' ').map(|n| n.parse().unwrap()).collect();
+    assert!(counts[0] >= 160, "the search works: {counts:?}");
+    assert_eq!(counts[1], 0, "copies left after locking");
+}
+
+/// Tries to open the vault and prints the result.
+#[test]
+fn child_tries_to_open() {
+    let Some((path, recovery)) = child_input() else { return };
+    let result = Vault::open_with_recovery_key_for_test(&path, &recovery).map(drop);
+    println!("result {result:?}");
+}
+
+/// On Linux and macOS, closing any handle to a file drops all of a process's locks on it. So a
+/// refused second open, or a restore from the open vault, must not touch the file.
+#[test]
+fn lock_survives_a_second_open_in_the_same_process() {
+    let f = fixture();
+    let other_process = || {
+        let output = child("child_tries_to_open", &f.path, &f.recovery)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        text.split_once("result ").expect("the child reports").1.lines().next().unwrap().to_owned()
+    };
+    let mut vault = open(&f.path);
+    assert_eq!(other_process(), "Err(InUse)");
+
+    assert!(matches!(try_open(&f.path, PASSWORD), Err(VaultError::InUse)));
+    assert_eq!(other_process(), "Err(InUse)", "after a second open");
+    assert!(matches!(yaksha_vault::salvage(&f.path, PASSWORD), Err(VaultError::InUse)));
+    assert_eq!(other_process(), "Err(InUse)", "after salvage");
+    let target = f.path.with_file_name("restored.yaksha");
+    assert!(matches!(
+        yaksha_vault::restore_copy(&f.path, PASSWORD, &target),
+        Err(VaultError::InUse)
+    ));
+    assert_eq!(other_process(), "Err(InUse)", "after a restore");
+    assert!(matches!(yaksha_vault::upgrade(&f.path, PASSWORD), Err(VaultError::InUse)));
+    assert_eq!(other_process(), "Err(InUse)", "after an upgrade check");
+    #[cfg(unix)]
+    {
+        let link = f.path.with_file_name("link.yaksha");
+        std::os::unix::fs::symlink(&f.path, &link).unwrap();
+        assert!(matches!(try_open(&link, PASSWORD), Err(VaultError::InUse)));
+        assert_eq!(other_process(), "Err(InUse)", "after opening a link");
+    }
+
+    add(&mut vault, "saved");
+    vault.lock();
+    assert_eq!(other_process(), "Ok(())");
+    assert_eq!(open(&f.path).list().len(), 1);
+}
+
+/// A vault killed in the middle of a save: its journal is needed to repair it.
+fn interrupted_vault() -> (Fixture, PathBuf) {
+    let f = fixture();
+    let mut vault = open(&f.path);
+    vault.set_history_limit(HistoryLimit::R10).unwrap();
+    add(&mut vault, "start");
+    vault.lock();
+    let journal = f.folder.path().join("test.yaksha-journal");
+    let period = kill_period(&f);
+    for attempt in 0..500 {
+        let mut process = child("child_saves_in_a_loop", &f.path, &f.recovery).spawn().unwrap();
+        let mut first = String::new();
+        {
+            let mut out = BufReader::with_capacity(1, process.stdout.as_mut().unwrap());
+            while !first.contains("saved ") {
+                assert!(out.read_line(&mut first).unwrap() > 0, "the child stopped early");
+            }
+        }
+        std::thread::sleep(Duration::from_micros(attempt * 7919 % period));
+        process.kill().unwrap();
+        last_confirmed(process, &first);
+        // Keep only a case where the main file is really broken without its journal.
+        if fs::read(&journal).unwrap_or_default().iter().take(8).any(|b| *b != 0) {
+            let alone = f.folder.path().join("alone.yaksha");
+            fs::copy(&f.path, &alone).unwrap();
+            let broken = Vault::open_with_recovery_key_for_test(&alone, &f.recovery).is_err();
+            fs::remove_file(&alone).unwrap();
+            if broken {
+                return (f, journal);
+            }
+        }
+    }
+    panic!("no kill left a half-written vault");
+}
+
+#[test]
+fn interrupted_vault_can_be_restored_from() {
+    let (f, journal) = interrupted_vault();
+    let before = (fs::read(&f.path).unwrap(), fs::read(&journal).unwrap());
+    assert!(matches!(
+        yaksha_vault::salvage(&f.path, PASSWORD),
+        Err(VaultError::Store(StoreError::Interrupted))
+    ));
+    let target = f.path.with_file_name("restored.yaksha");
+    let report = yaksha_vault::restore_copy(&f.path, PASSWORD, &target).unwrap();
+    assert_eq!(report.items, 1);
+    assert_eq!(open(&target).list().len(), 1);
+    assert_eq!((fs::read(&f.path).unwrap(), fs::read(&journal).unwrap()), before);
+    assert_eq!(open(&f.path).list().len(), 1);
+}
+
+/// The next open would play a leftover journal into the new file and ruin it.
+#[test]
+fn leftover_journal_is_never_joined_to_a_new_vault() {
+    let (f, journal) = interrupted_vault();
+    let good = fixture();
+    let good_vault = open(&good.path);
+    let copy = good.path.with_file_name("copy.yaksha");
+    good_vault.copy_to(&copy).unwrap();
+    fs::remove_file(&f.path).unwrap();
+    let before = fs::read(&journal).unwrap();
+
+    let refused = |result: Result<(), VaultError>| {
+        assert!(
+            matches!(result, Err(VaultError::Store(StoreError::LeftoverJournal))),
+            "{result:?}"
+        );
+        assert!(!f.path.exists());
+        assert_eq!(fs::read(&journal).unwrap(), before);
+    };
+    refused(yaksha_vault::restore_copy(&copy, PASSWORD, &f.path).map(drop));
+    refused(good_vault.copy_to(&f.path).map(drop));
+    let new = yaksha_vault::NewVault::prepare(PASSWORD, KDF).unwrap();
+    let recovery = new.recovery_display();
+    refused(new.confirm(&recovery, &f.path).map(drop));
+
+    fs::remove_file(&journal).unwrap();
+    yaksha_vault::restore_copy(&copy, PASSWORD, &f.path).unwrap();
+    open(&f.path);
 }
 
 /// Needs a small filesystem, such as a 2 MB tmpfs, whose path is in `YAKSHA_SMALL_FS`.

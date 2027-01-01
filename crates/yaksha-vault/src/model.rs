@@ -15,6 +15,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::VaultError;
 use crate::format::MAX_JSON;
+use crate::text::Wiped;
 
 const SCHEMA: u32 = 1;
 
@@ -183,8 +184,8 @@ fn parse_id(text: &str) -> Option<[u8; 16]> {
     Some(bytes)
 }
 
-/// Reads and writes a struct as a JSON object without intermediate copies of its content.
-/// Unknown names go to `extra`. Missing or repeated names are errors.
+/// Reads and writes a struct as a JSON object without leaving copies of its known fields in
+/// memory. That cannot be promised for unknown fields that contain escapes. Their names go to `extra`. Missing or repeated names are errors.
 macro_rules! json_object {
     ($type:ident { $($schema:ident,)? $($json:literal: $field:ident),* }) => {
         impl Serialize for $type {
@@ -217,7 +218,9 @@ macro_rules! json_object {
                         while let Some(name) = map.next_key::<String>()? {
                             match name.as_str() {
                                 $(stringify!($schema) => set_once(&mut $schema, map.next_value()?)?,)?
-                                $($json => set_once(&mut $field, map.next_value()?)?,)*
+                                $($json => {
+                                    set_once(&mut $field, map.next_value::<Wiped<_>>()?.0)?;
+                                })*
                                 _ => {
                                     if extra.insert(name, map.next_value()?).is_some() {
                                         return Err(repeated());
@@ -260,6 +263,30 @@ json_object!(Organiser {
 });
 json_object!(Folder { "id": id, "name": name, "parent": parent });
 json_object!(Empty {});
+
+/// Values that hold no text of their own, or whose parts wipe it themselves.
+macro_rules! nothing_to_wipe {
+    ($($type:ty),* $(,)?) => {
+        $(impl<'de> Deserialize<'de> for Wiped<$type> {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                <$type>::deserialize(deserializer).map(Self)
+            }
+        })*
+    };
+}
+
+nothing_to_wipe!(
+    bool,
+    i64,
+    Option<i64>,
+    FolderId,
+    Option<FolderId>,
+    HistoryLimit,
+    Vec<Field>,
+    Vec<Folder>,
+    BTreeMap<ItemId, FolderId>,
+    BTreeSet<ItemId>,
+);
 
 fn set_once<T, E: de::Error>(slot: &mut Option<T>, value: T) -> Result<(), E> {
     if slot.replace(value).is_some() { Err(repeated()) } else { Ok(()) }

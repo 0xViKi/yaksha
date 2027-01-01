@@ -140,3 +140,25 @@ fn history_limit() {
     vault.lock();
     assert_eq!(revisions(&open(&f.path), id).len(), 10);
 }
+
+#[test]
+fn deleted_ciphertext_is_gone_from_the_file() {
+    let f = fixture();
+    let mut vault = open(&f.path);
+    let id = add(&mut vault, "one");
+    vault.lock();
+    let ciphertext: Vec<u8> = Connection::open(&f.path)
+        .unwrap()
+        .query_row("SELECT secret_ct FROM records WHERE kind = 1", [], |r| r.get(0))
+        .unwrap();
+    let stored = || {
+        let file = std::fs::read(&f.path).unwrap();
+        file.windows(32).any(|w| w == &ciphertext[..32] || w == &ciphertext[200..232])
+    };
+    assert!(stored());
+    let mut vault = open(&f.path);
+    vault.trash(id).unwrap();
+    vault.delete_permanently(id, PASSWORD).unwrap();
+    vault.lock();
+    assert!(!stored());
+}

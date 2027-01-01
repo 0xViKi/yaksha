@@ -24,8 +24,8 @@ process number:
 
 | It says | What should be in memory |
 | --- | --- |
-| `UNLOCKED` | The title and the three keys. Neither item password. |
-| `OPENED ONE PASSWORD` | The title, the keys and `opened-password`. Not `unopened-password`. |
+| `UNLOCKED` | The title and the three keys. Neither item password, and no note. |
+| `OPENED ONE PASSWORD` | The title, the keys, `opened-password` and `note`. Not `unopened-password`. |
 | `LOCKED` | Nothing. |
 
 The master password can also show up once at `UNLOCKED`, in the buffer that this small program reads

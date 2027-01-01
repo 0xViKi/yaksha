@@ -43,7 +43,7 @@ cargo +nightly fuzz run open_vault fuzz/corpus/open_vault samples -- -max_total_
 | --- | --- | --- | --- | --- | --- |
 | [ ] | Kill the process at random during 1,000 saves. Pass: every reopened vault holds the last confirmed save or the complete new one. | `killed_saves_keep_the_last_confirmed_state` | | | |
 | [ ] | Fill the disk during a save and during a password change. Pass: the old state still opens. | `full_disk_keeps_the_old_state`, on Linux | | | |
-| [ ] | Restore a copy on another machine using only the file and recovery key. Pass: counts and contents match. | No, needs a second machine | | | |
+| [ ] | Restore a copy on another machine using only the file and recovery key. Pass: counts and contents match. | On one machine: `restore_with_the_recovery_key_alone` | | | |
 | [ ] | After the exposed-password process, try the old password slot and old vault key on the new file. Pass: neither opens it. | `full_replacement` | | | |
 
 Killing a process is not the same as cutting the power, which this checklist does not test.
@@ -56,16 +56,17 @@ Steps are in [scripts/forensics](../scripts/forensics/README.md).
 | --- | --- | --- | --- | --- | --- |
 | [ ] | Plant unique markers in titles, URLs, usernames, notes and passwords. Search the vault, journals, temporary folders and logs in UTF-8 and UTF-16. Pass: no hits. | `nothing_leaks_to_disk_or_logs` | | | |
 | [ ] | Dump process memory while unlocked. Record which markers appear. Unopened passwords should not. | No | | | |
-| [ ] | Dump memory after locking, 20 times, and search for markers and the test vault's keys. Pass: no hits; any hit is investigated and documented. | No | | | |
+| [ ] | Dump memory after locking, 20 times, and search for markers and the test vault's keys. Pass: no hits; any hit is investigated and documented. | Part of it, on Linux: `closed_secrets_are_not_left_in_memory` | | | |
 | [ ] | Check swap, hibernation files and crash dumps on each platform. Record what remains as a known limit. | No | | | |
 
 ## Runs by Claude
 
 These do not replace V's own checks.
 
-- 1 January 2027, Linux x86-64: `memory-lab` dumped at each of its three stops, in 20 processes. After
+- 1 January 2027, Linux x86-64: `memory-lab` searched at each of its three stops, in 20 processes. After
   locking, no marker and none of the three vault keys were found. Before that, the unopened password
-  was never found.
+  was never found. Fields that this version does not know can still leave traces if they contain
+  escaped characters.
 - 1 January 2027, Linux x86-64: 60 seconds of fuzzing for each target. An earlier run found a file that
   made salvage loop forever. It is fixed, and `salvage_does_not_loop_on_rows_out_of_order` and the two
   `repeated_*_pages_do_not_hang` tests keep it fixed.

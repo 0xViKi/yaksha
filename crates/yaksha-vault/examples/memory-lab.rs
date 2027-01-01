@@ -52,11 +52,12 @@ fn create() -> Result<(), Box<dyn Error>> {
     let new = NewVault::prepare(&password, kdf)?;
     let recovery = new.recovery_display();
     let mut vault = new.confirm(&recovery, "lab/vault.yaksha".as_ref())?;
-    let (title, opened, unopened) = (marker(), marker(), marker());
+    let (title, opened, unopened, note) = (marker(), marker(), marker(), marker());
     for (title, value) in [(title.as_str(), &opened), ("unopened", &unopened)] {
         let field = Field {
             name: "password".into(),
-            value: value.clone(),
+            // JSON must escape these first characters, which takes another path when reading.
+            value: Zeroizing::new(format!("\"\\\n{}", value.as_str())),
             concealed: true,
             extra: Default::default(),
         };
@@ -70,13 +71,16 @@ fn create() -> Result<(), Box<dyn Error>> {
             trashed: None,
             extra: Default::default(),
         };
-        let secret =
-            Secret { fields: vec![field], notes: String::new(), extra: Default::default() };
+        let secret = Secret {
+            fields: vec![field],
+            notes: format!("Line\n{}", *note),
+            extra: Default::default(),
+        };
         vault.add(summary, secret)?;
     }
     let mut markers = format!(
-        "master-password {}\ntitle {}\nopened-password {}\nunopened-password {}\n",
-        *password, *title, *opened, *unopened
+        "master-password {}\ntitle {}\nopened-password {}\nunopened-password {}\nnote {}\n",
+        *password, *title, *opened, *unopened, *note
     );
     for (name, key) in vault.keys_for_test().expose() {
         let hex: String = key.iter().map(|b| format!("{b:02x}")).collect();

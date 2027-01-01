@@ -31,7 +31,7 @@ fn refused(path: &Path) {
 
 fn salvaged_titles(path: &Path) -> Vec<String> {
     let mut titles: Vec<_> =
-        salvage(path, PASSWORD).unwrap().readable.iter().map(|(s, _)| s.title.clone()).collect();
+        salvage(path, PASSWORD).unwrap().readable.iter().map(|(_, s, _)| s.title.clone()).collect();
     titles.sort();
     titles
 }
