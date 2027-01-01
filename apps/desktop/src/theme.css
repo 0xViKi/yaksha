@@ -1,0 +1,84 @@
+/* Every colour of the app. The values come from NoAd (github.com/0xViKi/noad).
+   contrast.test.ts reads this file and checks each text and ground pair, so keep to plain hex values, var() and color-mix(). */
+
+[data-accent="violet"] { --fill: #b48cff; --deep: #6d35e6; --rim: #8b5cff; --other: #ffd60a; --other-rim: #b28c00; }
+[data-accent="cyan"] { --fill: #00e5ff; --deep: #007288; --rim: #0099b8; --other: #ff6b1a; --other-rim: #f25c00; }
+[data-accent="lime"] { --fill: #3dff9a; --deep: #007941; --rim: #00a058; --other: #ff2a6d; --other-rim: #ff2a6d; }
+[data-accent="plasma"] { --fill: #ff4fd8; --deep: #c40098; --rim: #ff2fc8; --other: #3dff9a; --other-rim: #00a058; }
+[data-accent="magenta"] { --fill: #ff2a6d; --deep: #d10a48; --rim: #ff2a6d; --other: #3dff9a; --other-rim: #00a058; }
+[data-accent="solar"] { --fill: #ffd60a; --deep: #816500; --rim: #b28c00; --other: #b48cff; --other-rim: #8b5cff; }
+[data-accent="ember"] { --fill: #ff6b1a; --deep: #b84000; --rim: #f25c00; --other: #00e5ff; --other-rim: #0099b8; }
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0a0d14;
+  --panel: #161c2a;
+  --panel-low: #10151f;
+  --panel-hot: color-mix(in srgb, var(--fill) 20%, #141a28);
+  --panel-hot-low: color-mix(in srgb, var(--fill) 13%, #10151f);
+  --control: #1a2233;
+  --control-hot: color-mix(in srgb, var(--fill) 22%, #182030);
+  --field: #0b0f18;
+  --selected: color-mix(in srgb, var(--fill) 24%, #121722);
+  --text: #eef1f8;
+  --muted: #b4bdd0;
+  --line: #323d56;
+  --outline: #77839d;
+  --accent: color-mix(in srgb, var(--fill) 68%, #ffffff);
+  --glow: var(--fill);
+  --edge: color-mix(in srgb, var(--fill) 42%, var(--line));
+  --edge-hot: color-mix(in srgb, var(--fill) 55%, #ffffff);
+  --fill-hot: color-mix(in srgb, var(--fill) 55%, #ffffff);
+  --on-fill: #07080d;
+  --logo: var(--fill);
+  --eyes: var(--other);
+  --good: #3dff9a;
+  --warn: #ffb020;
+  --bad: #ff95a5;
+  --digit: #ff9fe9;
+  --symbol: #7ce4ff;
+  --dim: 0.84;
+  --shade: rgba(5, 7, 12, 0.66);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2f3ef;
+  --panel: #ffffff;
+  --panel-low: #fafbf8;
+  --panel-hot: color-mix(in srgb, var(--fill) 14%, #ffffff);
+  --panel-hot-low: color-mix(in srgb, var(--fill) 7%, #ffffff);
+  --control: #f0f2ec;
+  --control-hot: color-mix(in srgb, var(--fill) 22%, #ffffff);
+  --field: #ffffff;
+  --selected: color-mix(in srgb, var(--fill) 24%, #ffffff);
+  --text: #0b0d12;
+  --muted: #434a5a;
+  --line: #c9cdc3;
+  --outline: #7a8191;
+  --accent: color-mix(in srgb, var(--deep) 84%, #000000);
+  --glow: var(--rim);
+  --edge: color-mix(in srgb, var(--rim) 38%, var(--line));
+  --edge-hot: var(--rim);
+  --fill-hot: color-mix(in srgb, var(--fill) 72%, #ffffff);
+  --on-fill: #07080d;
+  --logo: var(--rim);
+  --eyes: var(--other-rim);
+  --good: #0b5f34;
+  --warn: #754600;
+  --bad: #a50f27;
+  --digit: #8e006e;
+  --symbol: #005a6b;
+  --dim: 0.88;
+  --shade: rgba(20, 24, 34, 0.42);
+}
+
+:root {
+  --font-ui: Inter, system-ui, sans-serif;
+  --font-head: "Chakra Petch", Inter, sans-serif;
+  --font-secret: "JetBrains Mono", monospace;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* The same in every theme and accent, so that the unlocked state always looks the same. */
+  --unlocked: linear-gradient(90deg, #ffb3ec, #cda6ff 50%, #8fe9ff);
+  --on-unlocked: #07080d;
+}

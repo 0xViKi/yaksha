@@ -4,21 +4,20 @@
 
 mod clipboard;
 mod commands;
+mod window;
 
-use std::env;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use yaksha_app::{App, AppError, Dirs, LockReason};
 use yaksha_screen::Event;
 use zeroize::Zeroizing;
 
 use clipboard::Clipboard;
-
-const WINDOW: &str = "main";
+use window::{LABEL as WINDOW, Shape};
 
 pub struct Yaksha {
     app: Mutex<App>,
@@ -93,22 +92,9 @@ fn set_up(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let paths = tauri.path();
     let dirs = Dirs { data: paths.app_data_dir()?.join("data"), config: paths.app_config_dir()? };
     let app = App::new(dirs, yaksha_crypto::calibrate)?;
-    let hide = app.preferences().block_screenshots;
+    let preferences = app.preferences().clone();
     tauri.manage(Yaksha { app: Mutex::new(app), clipboard: Mutex::default() });
-
-    WebviewWindowBuilder::new(tauri, WINDOW, WebviewUrl::default())
-        .title("Yaksha")
-        .inner_size(1280.0, 820.0)
-        .min_inner_size(480.0, 560.0)
-        .content_protected(hide)
-        // Nothing of the page is written to disk. Such a window can't be driven by a program, which
-        // the end-to-end tests need, so a debug build may turn it off.
-        .incognito(!(cfg!(debug_assertions) && env::var_os("TAURI_WEBVIEW_AUTOMATION").is_some()))
-        .on_navigation(|url| {
-            matches!(url.host_str(), Some("localhost" | "tauri.localhost"))
-                && (url.scheme() == "tauri" || url.port().is_none() || cfg!(debug_assertions))
-        })
-        .build()?;
+    tauri.manage(window::build(tauri, &preferences)?);
 
     let handle = tauri.handle().clone();
     yaksha_screen::watch(move |event| {
@@ -156,14 +142,17 @@ fn main() {
             commands::check_key,
             commands::confirm_key,
             commands::copy_field,
+            commands::copy_item,
             commands::copy_text,
             commands::create,
             commands::create_folder,
             commands::delete_folder,
             commands::delete_forever,
             commands::edit,
+            commands::fit_window,
             commands::forget_vault,
             commands::generate,
+            commands::health,
             commands::history,
             commands::item,
             commands::lock,
@@ -196,12 +185,18 @@ fn main() {
         ])
         .build(tauri::generate_context!());
     match app {
-        Ok(app) => app.run(|handle, event| {
-            if matches!(event, RunEvent::Exit) {
+        Ok(app) => app.run(|handle, event| match event {
+            RunEvent::WindowEvent { event: WindowEvent::CloseRequested { .. }, .. } => {
+                if let Some(window) = handle.get_webview_window(WINDOW) {
+                    handle.state::<Shape>().closing(&window, &handle.state::<Yaksha>().app);
+                }
+            }
+            RunEvent::Exit => {
                 let yaksha = handle.state::<Yaksha>();
                 yaksha.app().lock(LockReason::Closing);
                 yaksha.clipboard().clear();
             }
+            _ => {}
         }),
         Err(error) => {
             eprintln!("Yaksha could not start: {error}");

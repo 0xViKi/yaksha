@@ -9,13 +9,14 @@ use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use yaksha_app::{
-    AppError, BackupSource, BackupView, Browse, Code, Draft, Generated, GeneratorOptions, ItemView,
-    KeyCheck, LockReason, PendingKey, Preferences, Query, Report, Saved, Status, Strength,
-    VersionView,
+    AppError, BackupSource, BackupView, Browse, Code, Draft, Generated, GeneratorOptions, Health,
+    ItemView, KeyCheck, LockReason, PendingKey, Preferences, Query, Report, Saved, Status,
+    Strength, VersionView, What,
 };
 use zeroize::Zeroizing;
 
 use crate::Yaksha;
+use crate::window::Shape;
 
 type Result<T> = std::result::Result<T, AppError>;
 type Text = Zeroizing<String>;
@@ -83,6 +84,7 @@ forward! {
     change_password(current: Text, new: Text, may_be_known: bool) -> bool;
     set_history_limit(limit: Option<u32>) -> ();
     browse(query: Query) -> Browse;
+    health() -> Health;
     item(id: String, revision: Option<u32>) -> ItemView;
     reveal(id: String, revision: Option<u32>, field: usize) -> Text;
     edit(id: String) -> Draft;
@@ -135,6 +137,22 @@ pub fn update_preferences(
     Ok(())
 }
 
+/// Fits the window around the locked box, or opens it up for the vault. Returns whether what is
+/// behind the window can show through.
+#[tauri::command(async)]
+pub fn fit_window(
+    yaksha: State<'_, Yaksha>,
+    shape: State<'_, Shape>,
+    window: WebviewWindow,
+    size: Option<(f64, f64)>,
+    solid: bool,
+) -> Result<bool> {
+    shape
+        .fit(&window, &yaksha.app, size, solid)
+        .map_err(|_| AppError::new(Code::Other, "Yaksha couldn't change its window."))?;
+    Ok(shape.see_through)
+}
+
 #[tauri::command(async)]
 pub fn generate(options: GeneratorOptions) -> Result<Generated> {
     yaksha_app::generate(&options)
@@ -155,6 +173,13 @@ pub fn copy_field(
     field: usize,
 ) -> Result<Option<u32>> {
     let text = yaksha.app().reveal(&id, revision, field)?;
+    yaksha.copy(text)
+}
+
+/// For the copy buttons beside each item, which know only its ID.
+#[tauri::command(async)]
+pub fn copy_item(yaksha: State<'_, Yaksha>, id: String, what: What) -> Result<Option<u32>> {
+    let text = yaksha.app().copy_text_of(&id, what)?;
     yaksha.copy(text)
 }
 
