@@ -29,14 +29,14 @@
 
 ## Tasks
 
-- [ ] **1. Vault side**, `yaksha-crypto/src/key.rs`, `yaksha-vault/src/{file.rs, format.rs, snapshot.rs, store.rs}`
+- [x] **1. Vault side**, `yaksha-crypto/src/key.rs`, `yaksha-vault/src/{file.rs, format.rs, snapshot.rs, store.rs}`
   - `Purpose::{History, HistoryNote}`; `format::{encode_record, decode_record, encode_slot, decode_slot, manifest_message}`
   - `Manifest { vault_id, generation, tag, slots, records }`, `Vault::{manifest, encrypted, verifies, seal_history, seal_note, open_note, read_summary, read_organiser, bring_back, test_copy, history_keys}`, `rebuild(path, manifest, rows)`
   - Tests: encoding equals digest input; every changed byte is refused; rebuilt file equals the original; foreign rows are refused
-- [ ] **2. History file**, new crate `yaksha-history`
+- [x] **2. History file**, new crate `yaksha-history`
   - `History::{create, open, snapshots, state, changes, append, thin, check, check_file, pull, rewrite}`
   - Tests: random edits against a model; each changed byte is found or harmless; damaged and hostile files; failure during every step; fuzz target `open_history`
-- [ ] **3. App side**, `yaksha-app/src/{backup.rs, history.rs, places.rs, settings.rs}`
+- [x] **3. App side**, `yaksha-app/src/{backup.rs, history.rs, places.rs, settings.rs}`
   - Snapshot one minute after the last change and at least every 15 minutes, weekly full copies, thinning, several places, `SendJob::run()`, weekly test restores, remembered fingerprint, 14-day reminder, forgetting, re-locking
-- [ ] **4. Window:** Backups screen with timeline, changes, bring back, check, places; restoring a snapshot while locked; "forget for good" when deleting
-- [ ] **5. Window tests, documents, pictures, pull request**
+- [x] **4. Window:** Backups screen with timeline, changes, bring back, check, places; restoring a snapshot while locked; "forget for good" when deleting
+- [x] **5. Window tests, documents, pictures, pull request**

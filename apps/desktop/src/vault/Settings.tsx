@@ -183,9 +183,8 @@ function Password({ refresh }: Props) {
       </fieldset>
       {known === "yes" && (
         <Message>
-          Someone who already opened your vault has seen what was in it. Change those passwords on their websites too. Yaksha
-          also locks your backups again with the new password, and those on other drives when they are connected. A copy that someone
-          already took still opens with the old one.
+          Whoever opened your vault has seen what was in it, so change those passwords on their websites too. Yaksha also locks your
+          backups again, and those on other drives when you connect them. Copies that someone took still open with the old password.
         </Message>
       )}
       {errorMessage}

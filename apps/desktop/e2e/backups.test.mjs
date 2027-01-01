@@ -122,8 +122,14 @@ test("a history in two places", async (t) => {
     await app.unlock();
     await app.settled();
     for (let i = 0; i < 9; i++) await app.invoke(`await call("take_snapshot", { note: "" })`);
+    await app.prefer({ theme: "dark" });
+    await app.press("Backups");
+    await app.see("What changed");
+    await app.accessible("97-dark");
     await app.prefer({ text_size: 150 });
     await app.press("Backups");
+    await app.see("What changed");
+    await app.accessible("98-large-text");
     await app.press("Restore the whole vault");
     await app.press("Lock and continue");
     await app.find(By.css("[name=backup]"));

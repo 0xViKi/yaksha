@@ -70,8 +70,11 @@ the real app on Linux, in `apps/desktop/e2e`.
 | [ ] | Put the computer to sleep with the vault open. Pass: locked when it wakes. Try it on each platform. | No. `linux.rs` covers the screen lock signal | | | |
 | [ ] | Lock the computer's screen. Pass: the vault is locked. Try it on each platform and Linux desktop you use. | `locking.test.mjs`, with one kind of signal | | | |
 | [ ] | Copy a password and wait. Pass: nothing to paste after 10 seconds, and nothing in the clipboard history. | Clearing: `journey.test.mjs`. History: no | | | |
-| [ ] | Keep backups on a USB drive, unplug it, and change an item. Pass: a warning, and the change is saved. | `backups.rs` | | | |
-| [ ] | Restore a backup on another computer. Pass: counts and contents match. | On one computer: `journey.test.mjs` | | | |
+| [ ] | Add a USB drive as a place for backups, unplug it, and change some items. Pass: Backups says it is not connected, the changes are saved, and the drive catches up by itself when it returns. | With a folder: `backups.test.mjs` | | | |
+| [ ] | Pull the USB drive out while a snapshot is sent, several times. Pass: the vault locks and unlocks as always, and "Check all" finds the drive complete soon after it returns. | Without a drive: `backups.rs` | | | |
+| [ ] | Delete an item forever and forget it in every backup, with one drive away. Connect the drive. Pass: no snapshot on any drive shows the item. | `backups.rs`, which also searches the files | | | |
+| [ ] | Put an older history file back on the drive. Pass: Yaksha says so, and repairs it. | `backups.test.mjs` | | | |
+| [ ] | Restore a backup on another computer. Pass: counts and contents match. | On one computer: `journey.test.mjs`, `backups.test.mjs` | | | |
 | [ ] | Use the app with a screen reader: NVDA, VoiceOver or Orca. Pass: every control says what it does. | Rules a program can check: axe-core in the window tests | | | |
 | [ ] | Unlock and lock on your own desktop. Pass: while locked only the glass box shows, with your desktop around it, the window grows and shrinks around its middle without a white or coloured flash, and it can be moved by its top bar. Try it on each platform. | Size and position: `look.test.mjs` and `window.rs`. See-through: no | | | |
 | [ ] | Set up a vault with its file on one drive and its backups on another, and save the recovery key on a third. Pass: each file is where you chose, and nothing was written before you typed the key back. Try it on each platform. | On Linux: `places.test.mjs` | | | |

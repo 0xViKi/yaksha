@@ -102,6 +102,15 @@ class App {
   async quit() {
     await this.driver?.quit().catch(() => {});
     this.driver = null;
+    // While the old app still closes, a new one would only hand over to it and end.
+    for (let tries = 0; tries < 100 && await this.onBus(); tries++) await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+
+  async onBus() {
+    const { stdout } = await run("dbus-send", [
+      "--session", "--print-reply", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.ListNames",
+    ], { env: this.env });
+    return stdout.includes("yaksha");
   }
 
   /** Waits, and on failure says what the page shows. Everything in it is made up. */
@@ -111,7 +120,7 @@ class App {
     } catch (cause) {
       await this.picture(`failed-${Date.now()}`);
       const page = await this.driver.executeScript("return document.body.innerText").catch(String);
-      throw new Error(`${cause.message}\nThe page shows:\n${page.replace(/\n+/g, "\n").slice(0, 1500)}`, { cause });
+      throw new Error(`${cause.name}: ${cause.message}\nThe page shows:\n${page.replace(/\n+/g, "\n").slice(0, 1500)}`, { cause });
     }
   }
 
@@ -136,6 +145,8 @@ class App {
       for (const element of await this.driver.findElements(locator)) {
         try {
           if (!(await element.isDisplayed()) || !(await element.isEnabled())) continue;
+          // WebKit's driver does not scroll to a button whose edge is already in the window.
+          await this.driver.executeScript("arguments[0].scrollIntoView({ block: 'nearest' })", element);
           await this.still(element);
           await element.click();
           return true;
