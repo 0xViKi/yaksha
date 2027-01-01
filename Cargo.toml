@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-exclude = ["fuzz"]
+exclude = ["apps/desktop/src-tauri", "fuzz"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,9 +14,12 @@ publish = false
 [workspace.dependencies]
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "parallel", "zeroize"] }
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
+futures-util = { version = "0.3", default-features = false }
 getrandom = "0.4"
 hkdf = "0.13"
 hmac = { version = "0.13", features = ["zeroize"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false }
+objc2-core-graphics = { version = "0.3.2", default-features = false }
 proptest = "1"
 rusqlite = { version = "0.44", default-features = false, features = ["backup", "bundled", "hooks", "limits"] }
 serde = "1"
@@ -25,10 +28,15 @@ sha2 = { version = "0.11", features = ["zeroize"] }
 subtle = "2.6"
 tempfile = "3"
 thiserror = "2"
+time = { version = "0.3.55", features = ["formatting", "macros", "parsing"] }
+ts-rs = "12"
 unicode-normalization = "0.1"
+windows-sys = "0.101"
 yaksha-crypto = { path = "crates/yaksha-crypto" }
 yaksha-vault = { path = "crates/yaksha-vault" }
+zbus = "6"
 zeroize = { version = "1.9", features = ["serde"] }
+zxcvbn = { version = "3.1", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

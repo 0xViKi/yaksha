@@ -1,0 +1,24 @@
+[package]
+name = "yaksha-screen"
+description = "Tells Yaksha when the computer sleeps or its screen locks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+futures-util.workspace = true
+zbus.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_System_RemoteDesktop"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { workspace = true, features = ["CFDictionary", "CFNumber", "CFString"] }
+objc2-core-graphics = { workspace = true, features = ["CGSession"] }
+
+# Not the workspace lints: Windows and macOS only offer this through unsafe calls.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
