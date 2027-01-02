@@ -3,6 +3,7 @@ import { ArrowLeft, Dices, Gauge, HardDrive, Layers, Lock, MousePointerClick, Pl
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Browse } from "../bindings/Browse";
+import type { Destination } from "../bindings/Destination";
 import type { Health } from "../bindings/Health";
 import type { ItemsMode } from "../bindings/ItemsMode";
 import type { Preferences } from "../bindings/Preferences";
@@ -153,6 +154,20 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
     if (stop === "settings") return settings("look");
     show({ kind: stop });
   };
+
+  /** Chosen in the tray menu, maybe before the vault was open. */
+  const arrive = useRef<(destination: Destination) => void>(() => {});
+  arrive.current = (destination) => {
+    if (destination === "search") setAsking(true);
+    else go(destination);
+  };
+  useEffect(() => {
+    // It is given only once. A failure means that the vault just locked.
+    const ask = () => call("destination").then((destination) => destination && arrive.current(destination), () => {});
+    const stop = listen("destination", ask);
+    void stop.then(ask);
+    return () => void stop.then((stop) => stop());
+  }, []);
 
   const commands: Command[] = [
     { name: "Lock the vault", icon: Lock, keys: "Ctrl+L", run: lock },

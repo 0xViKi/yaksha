@@ -3,7 +3,9 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{Home, NEW_PASSWORD, PASSWORD, code, login, titles};
-use yaksha_app::{Closing, Code, KeyPurpose, LockReason, Notice, Screen, View};
+use yaksha_app::{
+    Attention, Closing, Code, Destination, KeyPurpose, LockReason, Notice, Screen, View,
+};
 
 #[test]
 fn create_confirm_lock_and_unlock() {
@@ -240,14 +242,45 @@ fn an_older_file_gives_a_warning() {
     std::fs::copy(&old, &file).unwrap();
     app.unlock(PASSWORD).unwrap();
     assert!(app.status().older_file);
+    assert_eq!(app.tray().attention, Some(Attention::OlderFile));
     app.accept_older_file().unwrap();
     assert!(!app.status().older_file);
+    assert_eq!(app.tray().attention, None);
     app.lock(LockReason::User);
 
     // The same old file in another place.
     app.add_vault(old).unwrap();
     app.unlock(PASSWORD).unwrap();
     assert!(app.status().older_file);
+}
+
+#[test]
+fn a_page_chosen_in_the_tray() {
+    let home = Home::new();
+    let (mut app, _) = home.with_vault();
+    app.go_to(Some(Destination::Settings));
+    assert_eq!(app.destination().unwrap(), Some(Destination::Settings));
+    assert_eq!(app.destination().unwrap(), None, "only once");
+
+    app.go_to(Some(Destination::Settings));
+    app.lock(LockReason::User);
+    assert!(!app.tray().unlocked);
+    app.go_to(Some(Destination::Generator));
+    assert_eq!(code(app.destination()), Code::Locked);
+    app.unlock(PASSWORD).unwrap();
+    assert!(app.tray().unlocked);
+    assert_eq!(app.destination().unwrap(), Some(Destination::Generator), "it waits for the vault");
+
+    app.go_to(Some(Destination::Settings));
+    app.lock(LockReason::Idle);
+    app.unlock(PASSWORD).unwrap();
+    assert_eq!(app.destination().unwrap(), None, "locking forgets it");
+
+    app.lock(LockReason::User);
+    app.go_to(Some(Destination::Settings));
+    while app.closing() != Closing::Hide {}
+    app.unlock(PASSWORD).unwrap();
+    assert_eq!(app.destination().unwrap(), None, "so does closing the window");
 }
 
 #[test]

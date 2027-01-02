@@ -17,7 +17,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
-use yaksha_app::{App, AppError, Closing, Dirs, LockReason, Looked, Screen};
+use yaksha_app::{App, AppError, Closing, Destination, Dirs, LockReason, Looked};
 use yaksha_screen::Event;
 use zeroize::Zeroizing;
 use zeroizing_alloc::ZeroAlloc;
@@ -73,7 +73,7 @@ fn lock(handle: &AppHandle, reason: LockReason) {
 
 fn after_lock(handle: &AppHandle) {
     handle.state::<Yaksha>().clipboard().clear();
-    handle.state::<Tray>().show(false);
+    tray::refresh(handle);
     browsers::tell(handle);
     start_pages_again(handle);
 }
@@ -95,6 +95,13 @@ fn show(handle: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+/// Brings the window back at a page, or as it was. A locked vault opens first.
+fn go_to(handle: &AppHandle, destination: Option<Destination>) {
+    handle.state::<Yaksha>().app().go_to(destination);
+    show(handle);
+    let _ = handle.emit_to(WINDOW, "destination", ());
 }
 
 fn remember_size(handle: &AppHandle) {
@@ -136,17 +143,15 @@ fn closing(handle: &AppHandle) -> bool {
 fn every_second(handle: &AppHandle) {
     let yaksha = handle.state::<Yaksha>();
     yaksha.clipboard().clear_if_due();
-    let (locked, minimise_locks, clock, job, unlocked, backups) = {
+    let (locked, minimise_locks, clock, job, backups) = {
         let mut app = yaksha.app();
         let locked = app.tick(Instant::now());
         let job = app.backup_tick(unix_time());
         let clock = Clock {
             locks_in: app.locks_in(Instant::now()).map(|left| left.as_secs_f64().ceil() as u32),
         };
-        let status = app.status();
-        let unlocked = matches!(status.screen, Screen::Open | Screen::ConfirmKey);
-        let backups = serde_json::to_string(&status.backup).unwrap_or_default();
-        (locked, app.preferences().lock_on_minimise, clock, job, unlocked, backups)
+        let backups = serde_json::to_string(&app.status().backup).unwrap_or_default();
+        (locked, app.preferences().lock_on_minimise, clock, job, backups)
     };
     if let Some(job) = job {
         // A drive can be slow, and the vault must still lock in time.
@@ -159,7 +164,7 @@ fn every_second(handle: &AppHandle) {
     if locked {
         return after_lock(handle);
     }
-    handle.state::<Tray>().show(unlocked);
+    tray::refresh(handle);
     browsers::tell(handle);
     let Some(window) = handle.get_webview_window(WINDOW) else { return };
     if minimise_locks && window.is_minimized().unwrap_or(false) {
@@ -269,6 +274,7 @@ fn main() {
             commands::create_folder,
             commands::delete_folder,
             commands::delete_forever,
+            commands::destination,
             commands::dismiss_warning,
             commands::edit,
             commands::fit_window,

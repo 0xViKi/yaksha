@@ -23,6 +23,7 @@ use crate::settings::{
     HistoryState, Preferences, Settings, VaultEntry, WindowSize, hex, write_json,
 };
 use crate::throttle::Throttle;
+use crate::tray::Destination;
 use crate::wishes::WishView;
 use crate::{AppError, Code, page_types};
 
@@ -111,7 +112,7 @@ page_types! {
 pub(crate) struct Open {
     pub(crate) vault: Vault,
     pub(crate) health: HealthCache,
-    older_file: bool,
+    pub(crate) older_file: bool,
     replacement: Option<Replacement>,
 }
 
@@ -142,6 +143,8 @@ pub struct App {
     /// The file that the vault was moved away from, until the user decides about it.
     pub(crate) moved_from: Option<PathBuf>,
     pub(crate) browsers: Browsers,
+    /// Chosen in the tray menu, until the page goes there.
+    pub(crate) destination: Option<Destination>,
     state: State,
     throttle: Throttle,
     last_input: Instant,
@@ -175,6 +178,7 @@ impl App {
             held_sheet: None,
             moved_from: None,
             browsers: Browsers::default(),
+            destination: None,
             state: State::Locked,
             throttle: Throttle::default(),
             last_input: Instant::now(),
@@ -392,6 +396,7 @@ impl App {
         let was_locked = matches!(self.state, State::Locked);
         self.state = State::Locked;
         (self.held_sheet, self.moved_from) = (None, None);
+        self.destination = None;
         self.browsers.locked();
         if !was_locked {
             self.notice = Some(match cancelled {
@@ -416,6 +421,7 @@ impl App {
             let _ = self.save_settings();
             return Closing::Explain;
         }
+        self.destination = None;
         Closing::Hide
     }
 

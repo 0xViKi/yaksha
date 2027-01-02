@@ -63,6 +63,7 @@ test("a browser gets one login at a time, and only after it is allowed", async (
     await browser.ask("hello", { key: null });
     // The question waits until the vault is open.
     await browser.ask("connect", { name: "Chrome" });
+    await app.wait(async () => (await app.trayMenu())[0] === "Locked. A browser is waiting for you", 5000, "the tray does not say so");
     await app.unlock();
     await app.press("It's the same, allow");
     ({ key } = await browser.event((event) => event.event === "allowed"));

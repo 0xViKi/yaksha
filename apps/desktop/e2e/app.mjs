@@ -401,19 +401,31 @@ class App {
     await run(BINARY, [], { env: this.env, timeout: 10_000 });
   }
 
-  /** Chooses from the tray menu, as a desktop's panel does over the message bus. */
-  async chooseInTray(name) {
+  /** The tray menu, as a desktop's panel reads it over the message bus. Gives back how to ask it, and its layout. */
+  async tray() {
     const gdbus = async (...args) => (await run("gdbus", ["call", "--session", ...args], { env: this.env })).stdout;
     const names = await gdbus("--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.ListNames");
     // Only one of them has the menu, and some never answer.
-    const found = await Promise.any([...names.matchAll(/'(:[\d.]+)'/g)].map(async ([, dest]) => {
-      const menu = ["--timeout", "3", "--dest", dest, "--object-path", TRAY_MENU, "--method"];
-      const layout = await gdbus(...menu, "com.canonical.dbusmenu.GetLayout", "--", "0", "-1", "[]");
-      const id = new RegExp(`\\((\\d+), \\{[^}]*'label': <'${name}'>`).exec(layout)?.[1];
-      if (!id) throw new Error(layout);
-      return [...menu, "com.canonical.dbusmenu.Event", id, "clicked", "<0>", "0"];
+    return Promise.any([...names.matchAll(/'(:[\d.]+)'/g)].map(async ([, dest]) => {
+      const ask = (method, ...args) => gdbus("--timeout", "3", "--dest", dest, "--object-path", TRAY_MENU, "--method", `com.canonical.dbusmenu.${method}`, ...args);
+      const layout = await ask("GetLayout", "--", "0", "-1", "[]");
+      const entries = [...layout.matchAll(/\((\d+), (\{[^}]*'label': <'([^']*)'>[^}]*\})/g)]
+        .map(([, id, all, name]) => ({ id, name, on: !all.includes("'enabled': <false>") }));
+      if (!entries.length) throw new Error(layout);
+      return { ask, entries };
     }));
-    await gdbus(...found);
+  }
+
+  /** What the tray menu offers, from top to bottom. */
+  async trayMenu() {
+    return (await this.tray()).entries.map(({ name, on }) => on ? name : `${name} (off)`);
+  }
+
+  async chooseInTray(name) {
+    const { ask, entries } = await this.tray();
+    const entry = entries.find((entry) => entry.name === name);
+    assert.ok(entry?.on, `can't choose ${name}`);
+    await ask("Event", entry.id, "clicked", "<0>", "0");
   }
 
   /** What a desktop sends when the user locks the screen. */

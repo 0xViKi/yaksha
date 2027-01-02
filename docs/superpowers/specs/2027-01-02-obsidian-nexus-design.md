@@ -71,6 +71,25 @@ main window stays as it is.
 - **When the vault is locked,** the same window asks for the master password first.
 - **On a page without a login field,** the button reads Save in the vault.
 
+## Tray icon
+
+Approved by V on 2 January 2027, with the guardian logo instead of an abstract shield.
+
+| State | Icon |
+| --- | --- |
+| Locked | Grey face, crown folded down, eyes shut |
+| Unlocked | Crown spread wide, emerald eyes and jewel |
+| Something waits | An amber dot on either of them: a browser asks something, or the backups need a look |
+| Alert | Crimson exclamation mark: the vault file was replaced with an older one |
+
+- **Sizes:** drawn by hand for 16, 20 and 24 pixels, without the water. Windows gets the size it asks for.
+- **Ground:** none on Windows, with other colours for a light taskbar. Linux panels don't say whether they
+  are light or dark, so the icon has an obsidian tile there. macOS colours the shape itself.
+- **Menu:** the state in words, Open Yaksha, Lock or Unlock Vault, Quick Search, Password Generator, Settings
+  and Exit. A page chosen while the vault is locked opens after it is unlocked. The first line names no
+  website and no login.
+- **The system draws the menu,** not Yaksha: on Linux a tray icon can have no other one.
+
 ## What the app cannot do yet
 
 The interface says so plainly wherever one of these would appear: quick unlock with a PIN, fingerprint

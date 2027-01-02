@@ -9,6 +9,7 @@ import type { BrowsersView } from "./bindings/BrowsersView";
 import type { Changes } from "./bindings/Changes";
 import type { CheckView } from "./bindings/CheckView";
 import type { CodeView } from "./bindings/CodeView";
+import type { Destination } from "./bindings/Destination";
 import type { Draft } from "./bindings/Draft";
 import type { Generated } from "./bindings/Generated";
 import type { GeneratorOptions } from "./bindings/GeneratorOptions";
@@ -62,6 +63,7 @@ type Commands = {
   update_preferences: [{ preferences: Preferences }, null];
   fit_window: [{ size: [number, number] | null; solid: boolean }, boolean];
   health: [None, Health];
+  destination: [None, Destination | null];
   browse: [{ query: Query }, Browse];
   item: [{ id: string; revision: number | null }, ItemView];
   reveal: [{ id: string; revision: number | null; field: number }, string];

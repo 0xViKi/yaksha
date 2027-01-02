@@ -125,7 +125,7 @@ pub type Connection = u64;
 pub(crate) struct Browsers {
     connections: BTreeMap<Connection, Session>,
     last: Connection,
-    pairing: Option<Pairing>,
+    pub(crate) pairing: Option<Pairing>,
     quiet_until: i64,
     /// Addresses that each allowed browser got something for. A new connection changes nothing.
     sites: BTreeMap<String, VecDeque<(i64, Site)>>,
@@ -149,7 +149,7 @@ pub(crate) struct Session {
     news: Vec<Event>,
 }
 
-struct Pairing {
+pub(crate) struct Pairing {
     connection: Connection,
     name: String,
     code: String,
