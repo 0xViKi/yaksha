@@ -78,9 +78,11 @@ export function Items(
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
+    // Each mode has a box of its own. The old one has no size once it is gone.
+  }, [mode]);
+  useLayoutEffect(() => {
     if (box.current) box.current.scrollTop = 0;
+    setTop(0);
   }, [view, text, mode]);
   useEffect(() => {
     if (!focusNext.current) return;
