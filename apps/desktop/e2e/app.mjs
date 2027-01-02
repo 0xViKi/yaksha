@@ -215,8 +215,17 @@ class App {
 
   /** Waits, and on failure says what the page shows. Everything in it is made up. */
   async wait(condition, time = WAIT, message = "") {
+    // The page may redraw while the driver looks at it. That only means: not yet.
+    const look = typeof condition !== "function" ? condition : async () => {
+      try {
+        return await condition();
+      } catch (cause) {
+        if (cause instanceof error.StaleElementReferenceError) return false;
+        throw cause;
+      }
+    };
     try {
-      return await this.driver.wait(condition, time, message);
+      return await this.driver.wait(look, time, message);
     } catch (cause) {
       await this.picture(`failed-${Date.now()}`);
       const page = await this.driver.executeScript("return document.body.innerText").catch(String);
@@ -234,20 +243,12 @@ class App {
 
   async gone(text) {
     const locator = By.xpath(`//*[text()[contains(normalize-space(.), ${quote(text)})]]`);
-    await this.wait(async () => {
-      try {
-        return !(await this.driver.findElements(locator)).length;
-      } catch (cause) {
-        // It went away while the driver looked at it.
-        if (cause instanceof error.StaleElementReferenceError) return false;
-        throw cause;
-      }
-    }, WAIT, `still there: ${text}`);
+    await this.wait(async () => !(await this.driver.findElements(locator)).length, WAIT, `still there: ${text}`);
   }
 
   /** Presses a button by the name a screen reader gives it. In an open dialog, only there. */
   async press(name) {
-    const button = `button[normalize-space(.)=${quote(name)} or @aria-label=${quote(name)} or starts-with(@aria-label, ${quote(`${name} (`)})]`;
+    const button = `button[normalize-space(.)=${quote(name)} or span[@class="name"][normalize-space(.)=${quote(name)}] or @aria-label=${quote(name)} or starts-with(@aria-label, ${quote(`${name} (`)})]`;
     const locator = By.xpath(`//dialog[@open]//${button} | //body[not(.//dialog[@open])]//${button}`);
     await this.wait(async () => {
       for (const element of await this.driver.findElements(locator)) {
@@ -305,13 +306,20 @@ class App {
   }
 
   async choose(label, option) {
-    const select = await this.input(label);
-    await select.findElement(By.xpath(`option[normalize-space(.)=${quote(option)}]`)).click();
+    await (await this.input(label)).click();
+    await (await this.find(By.xpath(`//*[@role='listbox']//*[@role='option'][normalize-space(.)=${quote(option)}]`))).click();
+  }
+
+  /** Opens the settings at one of their sections. */
+  async settings(section) {
+    await this.press("Settings");
+    await (await this.find(By.xpath(`//nav[@aria-label='Settings']//button[normalize-space(.)=${quote(section)}]`))).click();
+    await this.find(By.xpath(`//main//h1[normalize-space(.)=${quote(section)}]`));
   }
 
   /** Chooses one of a few that are all in view. */
   async pick(label, option) {
-    await (await this.find(By.xpath(`//fieldset[legend[normalize-space(.)=${quote(label)}]]//label[normalize-space(.)=${quote(option)}]//input`))).click();
+    await (await this.find(By.xpath(`//fieldset[legend[normalize-space(.)=${quote(label)}]]//label[normalize-space(.)=${quote(option)}]`))).click();
   }
 
   keys(...keys) {
@@ -446,7 +454,7 @@ class App {
     await this.wait(async () => (await this.size())[0] === width, 5000, `the window did not become ${width} wide`);
   }
 
-  /** Changes settings without the screens, to prepare a test. The vault has to open again to show a layout. */
+  /** Changes settings without the screens, to prepare a test. The vault has to open again to show some of them. */
   async prefer(change) {
     await this.invoke(`
       const { preferences } = await call("status");

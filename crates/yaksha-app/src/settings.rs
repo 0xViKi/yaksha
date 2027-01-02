@@ -1,6 +1,6 @@
 //! What the app remembers between runs. It holds no secrets.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -20,81 +20,120 @@ page_types! {
         System,
         Dark,
         Light,
+        /// Light between two times of the day.
+        Scheduled,
     }
 
-    /// Names follow the colours of NoAd.
+    /// Pairs of accent colours. The names of older versions still load, as the nearest pair.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
     #[serde(rename_all = "snake_case")]
     pub enum Accent {
         #[default]
-        Violet,
-        Cyan,
-        Lime,
-        Plasma,
-        Magenta,
-        Solar,
+        #[serde(alias = "violet", alias = "cyan")]
+        Fusion,
+        #[serde(alias = "plasma", alias = "magenta")]
+        Synth,
+        Arctic,
+        #[serde(alias = "lime")]
+        Matrix,
+        #[serde(alias = "solar")]
         Ember,
     }
 
+    /// How much room rows, forms and cards take.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
     #[serde(rename_all = "snake_case")]
-    pub enum Panels {
+    pub enum Density {
+        Compact,
         #[default]
-        Notch,
-        Neon,
-        Frame,
+        Comfortable,
+        Spacious,
     }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
     #[serde(rename_all = "snake_case")]
-    pub enum Buttons {
+    pub enum SidebarWidth {
         #[default]
-        Edge,
-        Soft,
-        Capsule,
-        Slant,
+        Full,
+        Compact,
     }
 
+    /// How the vault lists its items.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
     #[serde(rename_all = "snake_case")]
-    pub enum LogoStyle {
+    pub enum ItemsMode {
         #[default]
-        Outline,
-        Filled,
-    }
-
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-    #[serde(rename_all = "snake_case")]
-    pub enum Layout {
-        #[default]
-        Hub,
-        Tiles,
-        Focus,
+        Split,
+        List,
+        Grid,
         Table,
     }
 
-    /// How the hub lists all items.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+    /// The kind of place that is listed. It never says which folder or tag.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
     #[serde(rename_all = "snake_case")]
-    pub enum HubList {
-        #[default]
-        Tiles,
-        Table,
+    pub enum PlaceKind {
+        All,
+        Favourites,
+        Recent,
+        Folder,
+        Tag,
+        Type,
+        Weak,
+        Reused,
+        Old,
+        Trash,
+    }
+
+    /// The parts of the explorer that can be closed.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ExplorerPart {
+        /// The explorer itself.
+        All,
+        Folders,
+        Collections,
+        Categories,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum WidgetKind {
+        Health,
+        Quick,
+        Recent,
+        Favourites,
+        Activity,
+        Generator,
+        Summary,
+    }
+
+    /// A card on the dashboard.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct Widget {
+        pub id: WidgetKind,
+        /// In columns, from 1 to 3.
+        pub size: u8,
     }
 
     /// Choices the page may change. Times are in seconds, and `None` means never.
+    /// This file is not encrypted, so nothing here may come from the vault, such as a folder's name.
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     #[serde(default)]
     pub struct Preferences {
         pub theme: Theme,
+        /// When the scheduled theme is light, such as 07:00.
+        pub light_from: String,
+        pub light_to: String,
         pub accent: Accent,
-        pub panels: Panels,
-        pub buttons: Buttons,
-        pub logo: LogoStyle,
-        /// Whether the other panels step back while one is under the pointer.
-        pub dimming: bool,
-        pub layout: Layout,
-        pub hub_list: HubList,
+        pub density: Density,
+        pub sidebar: SidebarWidth,
+        /// What is closed in the explorer.
+        pub explorer_shut: Vec<ExplorerPart>,
+        pub views: BTreeMap<PlaceKind, ItemsMode>,
+        /// Width of the list beside the open item, in quarters of a rem.
+        pub list_width: u32,
+        pub widgets: Vec<Widget>,
         /// With the system's frame, and never see-through.
         pub normal_window: bool,
         pub solid_panels: bool,
@@ -117,13 +156,24 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             theme: Theme::System,
-            accent: Accent::Violet,
-            panels: Panels::Notch,
-            buttons: Buttons::Edge,
-            logo: LogoStyle::Outline,
-            dimming: true,
-            layout: Layout::Hub,
-            hub_list: HubList::Tiles,
+            light_from: "07:00".into(),
+            light_to: "19:00".into(),
+            accent: Accent::Fusion,
+            density: Density::Comfortable,
+            sidebar: SidebarWidth::Full,
+            explorer_shut: Vec::new(),
+            views: BTreeMap::new(),
+            list_width: 88,
+            widgets: [
+                (WidgetKind::Health, 2),
+                (WidgetKind::Quick, 1),
+                (WidgetKind::Recent, 2),
+                (WidgetKind::Favourites, 1),
+                (WidgetKind::Activity, 2),
+                (WidgetKind::Generator, 1),
+            ]
+            .map(|(id, size)| Widget { id, size })
+            .into(),
             normal_window: false,
             solid_panels: false,
             less_motion: false,
@@ -146,9 +196,29 @@ impl Preferences {
         let valid = self.lock_after.is_none_or(|s| (30..=3600).contains(&s))
             && self.clear_clipboard_after.is_none_or(|s| (5..=300).contains(&s))
             && (5..=300).contains(&self.hide_secrets_after)
-            && (90..=150).contains(&self.text_size);
+            && (90..=150).contains(&self.text_size)
+            && is_time(&self.light_from)
+            && is_time(&self.light_to)
+            && (68..=136).contains(&self.list_width)
+            && are_different(&self.explorer_shut)
+            && are_different(&self.widgets.iter().map(|widget| widget.id).collect::<Vec<_>>())
+            && self.widgets.iter().all(|widget| (1..=3).contains(&widget.size));
         if valid { Ok(()) } else { Err(AppError::invalid("That setting isn't allowed.")) }
     }
+}
+
+/// Whether this is a time of the day, such as 07:00.
+fn is_time(text: &str) -> bool {
+    let number = |part: &str| {
+        let plain = part.len() == 2 && part.bytes().all(|byte| byte.is_ascii_digit());
+        part.parse::<u32>().ok().filter(|_| plain)
+    };
+    let Some((hours, minutes)) = text.split_once(':') else { return false };
+    number(hours).is_some_and(|n| n < 24) && number(minutes).is_some_and(|n| n < 60)
+}
+
+fn are_different<T: PartialEq>(all: &[T]) -> bool {
+    all.iter().enumerate().all(|(i, one)| !all[..i].contains(one))
 }
 
 page_types! {

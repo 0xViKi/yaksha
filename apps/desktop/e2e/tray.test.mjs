@@ -41,8 +41,7 @@ test("closing the window", async (t) => {
 
   await step("it can lock when the window closes", async () => {
     await app.unlock();
-    await app.press("Settings");
-    await app.press("Locking");
+    await app.settings("Security");
     await (await app.input("Lock when the window closes")).click();
     await app.accessible("74-settings-closing");
     await app.pressToHide("Close Yaksha");
@@ -54,9 +53,9 @@ test("closing the window", async (t) => {
 
   await step("without the tray, closing ends Yaksha", async () => {
     await app.unlock();
-    await app.press("Settings");
-    await app.press("Locking");
+    await app.settings("General");
     await (await app.input("Keep running when the window closes")).click();
+    await app.settings("Security");
     await app.wait(async () => !(await app.driver.findElements(By.xpath("//label[contains(., 'Lock when the window closes')]"))).length, 5000, "the other choice is still there");
     await app.pressToHide("Close Yaksha");
     for (let tries = 0; tries < 100 && await app.onBus(); tries++) await new Promise((resolve) => setTimeout(resolve, 50));

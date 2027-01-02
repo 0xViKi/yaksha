@@ -65,8 +65,7 @@ test("the vault, its backups and the recovery file go where the user says", asyn
   });
 
   await step("the vault moves, and the old file goes when asked", async () => {
-    await app.press("Settings");
-    await app.press("Vault file");
+    await app.settings("Vault");
     await app.press("Move it to another folder");
     await answer("new folder for the vault", folder("new"));
     await app.see("Remove the old file?");

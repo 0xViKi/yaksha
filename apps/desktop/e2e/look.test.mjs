@@ -1,4 +1,4 @@
-// The two shapes of the window, the four layouts, and every choice of look.
+// The two shapes of the window, the dashboard, the four ways to see the vault, and every choice of look.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -12,7 +12,7 @@ const ITEMS = [
   ["Train tickets", "", "trains.example.com", "Maple~Coin=35 rail", false],
 ];
 
-/** A vault with made-up items, and the hub on screen. */
+/** A vault with made-up items, and the dashboard on screen. */
 async function filled(t) {
   const app = await start(t);
   const key = await app.createVault();
@@ -28,7 +28,7 @@ async function filled(t) {
   return { app, key };
 }
 
-test("the window and the vault layouts", async (t) => {
+test("the window, the dashboard and the vault", async (t) => {
   const step = steps(t);
   const { app } = await filled(t);
 
@@ -55,7 +55,7 @@ test("the window and the vault layouts", async (t) => {
     // Between the search field and the next button.
     const gap = await app.driver.executeScript("const at = document.querySelector('.ask').getBoundingClientRect(); return [at.right + 6, at.y + at.height / 2]");
     assert.deepEqual(await moved(gap), [true, true], "by the bar");
-    assert.deepEqual(await moved(await middle(".rail svg")), [true, true], "by the logo in the side bar");
+    assert.deepEqual(await moved(await middle(".side-brand svg")), [true, true], "by the logo in the side bar");
     assert.deepEqual(await moved(await middle(".ask")), [false, false], "by the search field");
     await app.driver.executeScript("document.querySelector('dialog[open]')?.close()");
     await app.press("Lock now");
@@ -79,26 +79,77 @@ test("the window and the vault layouts", async (t) => {
     await app.settled();
   });
 
-  await step("the hub shows favourites, health and what was used last", async () => {
+  const inSight = (css) => app.driver.executeScript(`return [...document.querySelectorAll(arguments[0])].filter((row) => {
+    const { x, y, width, height } = row.getBoundingClientRect();
+    return width > 100 && height > 20 && row.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  }).length`, css);
+  const closed = (css) => app.wait(async () => !(await app.driver.findElements(By.css(css))).length, 3000, `it is still there: ${css}`);
+
+  await step("the dashboard shows health, favourites and what was used last", async () => {
+    await app.find(By.xpath("//h1[text()='Dashboard']"));
     await app.see("1 weak");
     await app.see("2 reused");
-    await app.accessible("40-hub");
+    await app.accessible("40-dashboard");
     await app.press("Copy username of Bakery orders");
     await app.see("Username of “Bakery orders” copied.");
     assert.equal(await app.clipboard(), "reader@example.com");
-    const train = await app.item("Train tickets");
-    await train.click();
+    await (await app.item("Train tickets")).click();
     await app.find(By.xpath("//h1[text()='Train tickets']"));
-    await app.accessible("41-hub-item");
-    await app.keys(Key.ESCAPE);
-    await app.wait(async () => !(await app.driver.findElements(By.css(".detail"))).length, 3000, "the item did not close");
-    const first = () => app.driver.executeScript("return document.querySelector('.recent li .title')?.textContent");
+    await app.accessible("41-item");
+    await app.press("Dashboard");
+    const first = () => app.driver.executeScript("return document.querySelector('[aria-label=\"Used recently\"] li .title')?.textContent");
     await app.wait(async () => (await first()) === "Train tickets", 3000, "it is not first");
     await app.press("2 reused");
-    await app.see("Reused passwords");
-    await app.see("2 items");
+    await app.find(By.xpath("//h1[text()='Reused passwords']"));
     await app.item("Home router");
-    await app.press("Home");
+    await app.press("Dashboard");
+  });
+
+  await step("three new passwords, each strong in its own way", async () => {
+    const made = () => app.driver.executeScript("return [...document.querySelectorAll('.three output')].map((output) => output.textContent)");
+    await app.wait(async () => (await made()).every((text) => text), 5000, "no passwords");
+    const before = await made();
+    assert.equal(before[0].length, 20);
+    assert.match(before[1], /^([a-z]+-){5}[a-z]+$/);
+    assert.match(before[2], /^[a-hjkmnp-z2-9]{18}$/);
+    await app.press("Make three others");
+    await app.wait(async () => (await made()).every((text, i) => text && text !== before[i]), 5000, "they stay the same");
+    const [, words] = await made();
+    await app.press("Copy, easy to remember");
+    await app.see("Password copied.");
+    assert.equal(await app.clipboard(), words);
+  });
+
+  await step("the dashboard is arranged by its user, and stays so", async () => {
+    const names = () => app.driver.executeScript("return [...document.querySelectorAll('.widget h2')].map((h2) => h2.textContent)");
+    await app.press("Customise");
+    await app.accessible("42-dashboard-customise");
+    await app.press("Move Quick actions back");
+    await app.press("Hide Recent activity");
+    await app.press("Change the width of Favourites");
+    await app.press("In this vault");
+    const wanted = ["Quick actions", "Password health", "Used recently", "Favourites", "New passwords", "In this vault"];
+    await app.wait(async () => JSON.stringify(await names()) === JSON.stringify(wanted), 3000, "not in that order");
+    await app.press("Done");
+    await app.press("Lock now");
+    await app.see("Vault locked");
+    await app.unlock();
+    await app.settled();
+    assert.deepEqual(await names(), wanted);
+    await app.find(By.css(".widget.size-2[aria-label=Favourites]"));
+    await app.press("Customise");
+    await app.press("Reset layout");
+    await app.press("Done");
+    await app.wait(async () => (await names())[0] === "Password health", 3000, "it was not reset");
+  });
+
+  await step("the Security Centre leads to what is weak", async () => {
+    await app.press("Security Centre");
+    await app.see("1 weak");
+    await app.see("Leaked passwords");
+    await app.accessible("43-security");
+    await app.press("Review");
+    await app.find(By.xpath("//h1[text()='Streaming']"));
   });
 
   await step("only parts that an item has can be copied", async () => {
@@ -109,9 +160,55 @@ test("the window and the vault layouts", async (t) => {
     assert.equal((await named("Copy username of Train tickets")).length, 0);
     await (await app.item("Streaming")).click();
     await app.find(By.xpath("//h1[text()='Streaming']"));
+    await app.press("Copy username of Streaming");
+    await app.see("Username of “Streaming” copied.");
     await app.driver.actions().keyDown(Key.CONTROL).keyDown(Key.SHIFT).sendKeys("u").keyUp(Key.SHIFT).keyUp(Key.CONTROL).perform();
     await app.see("This item has no website.");
-    assert.equal(await app.clipboard(), "reader@example.com", "the clipboard stays as it was");
+    assert.equal(await app.clipboard(), "family", "the clipboard stays as it was");
+  });
+
+  await step("each way to see the vault shows every item, and is kept for its place", async () => {
+    await app.keys(Key.ESCAPE);
+    await closed(".detail h1");
+    for (const view of ["Table", "Grid", "List", "Split view", "Grid", "Table"]) {
+      await app.pick("Show as", view);
+      await app.find(By.css({ Table: ".items.as-table", Grid: ".items.grid", List: ".items.list", "Split view": ".items.split" }[view]));
+      await app.wait(async () => (await inSight(".rows [data-id]")) === ITEMS.length, 3000, `items are missing in ${view}`);
+    }
+    await app.press("Favourites");
+    await app.find(By.css(".items.split"));
+    await app.press("All items");
+    await app.find(By.css(".items.as-table"));
+  });
+
+  await step("the right button offers what can be done with an item", async () => {
+    await app.driver.actions().contextClick(await app.item("Train tickets")).perform();
+    await app.find(By.css("[role=menu]"));
+    const offered = await app.driver.executeScript("return [...document.querySelectorAll('[role=menuitem] > span')].map((name) => name.textContent)");
+    assert.deepEqual(offered, ["Open", "Copy password", "Copy website", "Add to favourites", "Move to Trash"]);
+    await app.accessible("44-menu");
+    await (await app.find(By.xpath("//*[@role='menuitem'][contains(., 'Add to favourites')]"))).click();
+    await closed("[role=menu]");
+    await app.find(By.xpath("//*[@data-id][.//*[text()='Train tickets']]//*[@aria-label='Favourite']"));
+  });
+
+  await step("the explorer folds, and stays folded", async () => {
+    const open = (name) => app.driver.executeScript("return [...document.querySelectorAll('.group-head [aria-expanded]')].find((b) => b.textContent.startsWith(arguments[0])).getAttribute('aria-expanded')", name);
+    assert.equal(await open("Categories"), "true");
+    await (await app.find(By.xpath("//*[@class='group-head']/button[starts-with(., 'Categories')]"))).click();
+    await app.wait(async () => (await open("Categories")) === "false", 3000, "it does not fold");
+    await app.press("Close the vault explorer");
+    await app.wait(async () => !(await inSight(".explorer .leaf")), 3000, "the explorer is still there");
+    await app.press("Open the vault explorer");
+    await app.wait(() => inSight(".explorer .leaf"), 3000, "the explorer does not come back");
+    assert.equal(await open("Categories"), "false");
+    await app.press("Collapse");
+    await app.find(By.css(".sidebar.compact"));
+    await app.accessible("45-compact-side-bar");
+    await app.press("Expand side bar");
+    await app.find(By.css(".sidebar:not(.compact)"));
+    await (await app.item("Streaming")).click();
+    await app.find(By.xpath("//h1[text()='Streaming']"));
   });
 
   await step("copying selected text never copies the password", async () => {
@@ -125,19 +222,22 @@ test("the window and the vault layouts", async (t) => {
     assert.equal(await app.clipboard(), "tulip77");
   });
 
-  for (const layout of ["tiles", "focus", "table"]) {
-    await step(`${layout}, with the keyboard alone`, async () => {
-      await app.prefer({ layout });
-      await app.see("All items");
-      await app.accessible(`42-${layout}`);
+  for (const view of ["Split view", "Grid", "List", "Table"]) {
+    await step(`${view}, with the keyboard alone`, async () => {
+      await app.keys(Key.ESCAPE);
+      await closed(".detail h1");
+      await app.pick("Show as", view);
+      await app.accessible(`46-${view.toLowerCase().replace(" ", "-")}`);
+      await app.driver.executeScript("document.activeElement.blur()");
       await app.keys(Key.ARROW_DOWN);
-      if (layout === "tiles") await app.keys(Key.ARROW_RIGHT, Key.ENTER);
-      else await app.keys(Key.ARROW_DOWN);
+      if (view === "Grid") await app.keys(Key.ARROW_RIGHT, Key.ENTER);
+      else if (view === "Split view") await app.keys(Key.ARROW_DOWN);
+      else await app.keys(Key.ARROW_DOWN, Key.ENTER);
       await app.find(By.xpath("//main//h1[text()='City library']"));
       await app.shortcut("b");
       await app.see("Username of “City library” copied.");
       await app.driver.sleep(400);
-      await app.accessible(`43-${layout}-item`);
+      await app.accessible(`47-${view.toLowerCase().replace(" ", "-")}-item`);
     });
   }
 
@@ -153,32 +253,52 @@ test("the window and the vault layouts", async (t) => {
 test("every look is readable", async (t) => {
   const step = steps(t);
   const { app } = await filled(t);
-  const looks = [
-    { accent: "Cyan", panels: "Neon", buttons: "Soft", logo: "Filled" },
-    { accent: "Lime", panels: "Frame", buttons: "Capsule", logo: "Outline" },
-    { accent: "Plasma", panels: "Notch", buttons: "Slant", logo: "Filled" },
-    { accent: "Magenta", panels: "Neon", buttons: "Light edge", logo: "Outline" },
-    { accent: "Solar", panels: "Frame", buttons: "Soft", logo: "Filled" },
-    { accent: "Ember", panels: "Notch", buttons: "Capsule", logo: "Outline" },
-    { accent: "Violet", panels: "Notch", buttons: "Light edge", logo: "Outline" },
-  ];
   for (const theme of ["Dark", "Light"]) {
-    for (const { accent, panels, buttons, logo } of looks) {
-      await step(`${theme}, ${accent}, ${panels}, ${buttons}`, async () => {
-        await app.press("Settings");
-        for (const [label, choice] of [["Theme", theme], ["Colour", accent], ["Panels", panels], ["Buttons", buttons], ["Logo", logo]]) {
-          await app.pick(label, choice);
-        }
-        await app.wait(async () => (await app.driver.executeScript("return document.documentElement.dataset.accent")) === accent.toLowerCase(), 5000);
-        await app.press("Home");
+    for (const accent of ["Cyber Fusion", "Neon Synth", "Arctic", "Matrix", "Ember"]) {
+      await step(`${theme}, ${accent}`, async () => {
+        await app.settings("Appearance");
+        await app.pick("Theme", theme);
+        await (await app.find(By.xpath(`//label[.//b[text()='${accent}']]/input`))).click();
+        await app.wait(async () => (await app.driver.executeScript("return document.documentElement.dataset.accent")) === accent.split(" ").at(-1).toLowerCase(), 5000);
+        await app.press("Dashboard");
         await app.item("City library");
         await app.driver.sleep(350);
-        await app.accessible(`50-${theme}-${accent}`.toLowerCase());
+        await app.accessible(`50-${theme}-${accent}`.toLowerCase().replaceAll(" ", "-"));
       });
     }
   }
+  await step("a schedule changes the theme by the clock", async () => {
+    await app.settings("Appearance");
+    await app.pick("Theme", "Scheduled");
+    const theme = () => app.driver.executeScript("return document.documentElement.dataset.theme");
+    const clock = (minutes) => new Date(Date.now() + minutes * 60_000).toTimeString().slice(0, 5);
+    await app.find(By.css("input[type=time]"));
+    await app.invoke(`
+      const { preferences } = await call("status");
+      await call("update_preferences", { preferences: { ...preferences, light_from: args[0], light_to: args[1] } });
+    `, clock(-10), clock(10));
+    await app.choose("Text size", "110%");
+    await app.wait(async () => (await theme()) === "light", 3000, "it is not light");
+    await app.invoke(`
+      const { preferences } = await call("status");
+      await call("update_preferences", { preferences: { ...preferences, light_from: args[0], light_to: args[1] } });
+    `, clock(10), clock(20));
+    await app.choose("Text size", "100%");
+    await app.wait(async () => (await theme()) === "dark", 3000, "it is not dark");
+  });
+  for (const density of ["Compact", "Spacious"]) {
+    await step(`${density}, on every page`, async () => {
+      await app.settings("Appearance");
+      await app.pick("Density", density);
+      for (const page of ["Dashboard", "Vault", "Password generator", "Security Centre", "Backups"]) {
+        await app.press(page);
+        await app.driver.sleep(250);
+        await app.accessible(`51-${density}-${page}`.toLowerCase().replaceAll(" ", "-"));
+      }
+    });
+  }
   await step("a normal window has no buttons of its own, and a solid ground", async () => {
-    await app.press("Settings");
+    await app.settings("General");
     await (await app.input("Use a normal window")).click();
     await app.wait(async () => !(await app.driver.findElements(By.css(".window-buttons"))).length, 5000, "they are still there");
     await app.press("Lock now");

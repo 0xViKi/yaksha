@@ -56,8 +56,7 @@ export function Locked(
     );
   }
   return (
-    <Scene title="Vault locked" icon={<Lock size={20} aria-hidden />} guardian opening={opening} failed={error?.code === "wrong_password"}
-      ring={opening || status.notice?.kind === "locked"}>
+    <Scene title="Vault locked" icon={<Lock size={20} aria-hidden />} guardian opening={opening} failed={error?.code === "wrong_password"}>
       <NoticeText notice={status.notice} />
       <Form onSubmit={() => run(async () => {
         try {

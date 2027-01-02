@@ -24,7 +24,7 @@ test("one-time codes", async (t) => {
   await app.createVault();
 
   await step("a wrong key is explained", async () => {
-    await app.press("New");
+    await app.press("New item");
     await app.fill("Name", "Tea shop");
     await app.fill("Username", "robin@example.com");
     await app.fill("Password", "Cedar?Lamp_208 tree");
@@ -43,7 +43,7 @@ test("one-time codes", async (t) => {
     await app.accessible("71-code");
   });
 
-  await step("they are copied from the item, the bar and the keyboard", async () => {
+  await step("they are copied from the item, the menu and the keyboard", async () => {
     const copied = async (how) => {
       await app.invoke(`await call("copy_text", { text: "before" })`);
       await how();
@@ -51,7 +51,10 @@ test("one-time codes", async (t) => {
       assert.ok(fits(await app.clipboard()));
     };
     await copied(() => app.press("Copy one-time code"));
-    await copied(() => app.press("Copy code"));
+    await copied(async () => {
+      await app.driver.actions().contextClick(await app.find(By.css(".rows [data-id]"))).perform();
+      await (await app.find(By.xpath("//*[@role='menuitem'][contains(., 'Copy code')]"))).click();
+    });
     await copied(() => app.shortcut("t"));
   });
 

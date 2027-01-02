@@ -1,4 +1,4 @@
-import { AppWindow, Clipboard, FileLock2, History, Info, KeyRound, Keyboard, Lock, type LucideIcon, Palette } from "lucide-react";
+import { AppWindow, CircleDashed, RefreshCw, SlidersHorizontal, Clipboard, FileLock2, History, Info, KeyRound, Keyboard, Lock, type LucideIcon, Palette } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import type { Accent } from "../bindings/Accent";
@@ -7,21 +7,25 @@ import type { Status } from "../bindings/Status";
 import { duration } from "../format";
 import { asError, call, changePreferences } from "../ipc";
 import { NewPassword, problemWith } from "../locked/NewPassword";
-import { Button, Check, Confirm, Form, Message, Panel, PasswordField, Segments, Select, useAction, useToast } from "../ui";
+import { Button, Check, Confirm, Form, Message, Panel, PasswordField, Segments, Select, TextField, useAction, useToast } from "../ui";
+import { Plate } from "../motion";
+import { PRODUCT } from "../product";
 import { Browsers } from "./Browsers";
 
-export type Section = "look" | "locking" | "copying" | "browsers" | "vault" | "password" | "versions" | "keys" | "about";
+export type Section = "general" | "sync" | "look" | "locking" | "copying" | "browsers" | "vault" | "password" | "versions" | "keys" | "about";
 type Props = { status: Status; refresh: () => Promise<void>; update: (part: Partial<Preferences>) => void };
 
 const SECTIONS: Record<Section, { name: string; icon: LucideIcon; show: (props: Props) => React.ReactNode }> = {
-  look: { name: "Look", icon: Palette, show: Look },
-  locking: { name: "Locking", icon: Lock, show: Locking },
-  copying: { name: "Copying and privacy", icon: Clipboard, show: Copying },
+  general: { name: "General", icon: SlidersHorizontal, show: General },
+  look: { name: "Appearance", icon: Palette, show: Look },
+  locking: { name: "Security", icon: Lock, show: Locking },
+  password: { name: "Authentication", icon: KeyRound, show: Authentication },
+  vault: { name: "Vault", icon: FileLock2, show: VaultFile },
+  keys: { name: "Search and shortcuts", icon: Keyboard, show: Keys },
   browsers: { name: "Browsers", icon: AppWindow, show: Browsers },
-  vault: { name: "Vault file", icon: FileLock2, show: VaultFile },
-  password: { name: "Password and recovery", icon: KeyRound, show: Password },
-  versions: { name: "Older versions", icon: History, show: Versions },
-  keys: { name: "Keys", icon: Keyboard, show: Keys },
+  sync: { name: "Sync", icon: RefreshCw, show: Sync },
+  copying: { name: "Privacy", icon: Clipboard, show: Copying },
+  versions: { name: "Advanced", icon: History, show: Versions },
   about: { name: "About", icon: Info, show: About },
 };
 
@@ -54,6 +58,7 @@ export function Settings(
             return (
               <li key={key}>
                 <button type="button" className="nav-link" aria-current={key === section ? "page" : undefined} onClick={() => setSection(key)}>
+                  {key === section && <Plate group="sections" />}
                   <Icon size={20} aria-hidden /><span className="name">{name}</span>
                 </button>
               </li>
@@ -78,9 +83,6 @@ function Locking({ status: { preferences }, update }: Props) {
       {preferences.lock_after === null && <Message>Until then, anyone who uses this computer while you are away can read your vault. Check that your screen turns off by itself.</Message>}
       <Check label="Lock when the window is minimised" checked={preferences.lock_on_minimise}
         onChange={(lock_on_minimise) => update({ lock_on_minimise })} />
-      <Check label="Keep running when the window closes" checked={preferences.keep_running}
-        hint="Yaksha stays in the tray, near the clock. Some Linux desktops show no tray. Start Yaksha again there to get the window back."
-        onChange={(keep_running) => update({ keep_running })} />
       {preferences.keep_running && (
         <Check label="Lock when the window closes" checked={preferences.lock_on_close} onChange={(lock_on_close) => update({ lock_on_close })} />
       )}
@@ -104,53 +106,84 @@ function Copying({ status: { preferences }, update }: Props) {
   );
 }
 
-const ACCENTS: [Accent, string][] = [
-  ["violet", "Violet"], ["cyan", "Cyan"], ["lime", "Lime"], ["plasma", "Plasma"], ["magenta", "Magenta"], ["solar", "Solar"], ["ember", "Ember"],
+const ACCENTS: [Accent, string, string][] = [
+  ["fusion", "Cyber Fusion", "Cyan and violet"], ["synth", "Neon Synth", "Violet and magenta"], ["arctic", "Arctic", "Ice blue and cyan"],
+  ["matrix", "Matrix", "Emerald and lime"], ["ember", "Ember", "Amber and crimson"],
 ];
 
 function Look({ status: { preferences }, update }: Props) {
   return (
     <>
-      <Segments label="Theme" value={preferences.theme} options={[["system", "Same as the computer"], ["dark", "Dark"], ["light", "Light"]]}
-        hint="The lock screen is always dark." onChange={(theme) => update({ theme })} />
-      <fieldset className="swatches">
-        <legend>Colour</legend>
+      <Segments label="Theme" value={preferences.theme}
+        options={[["system", "System"], ["dark", "Dark"], ["light", "Light"], ["scheduled", "Scheduled"]]}
+        hint={preferences.theme === "scheduled" ? "Light between these two times, dark otherwise." : "The unlock window is always dark."} onChange={(theme) => update({ theme })} />
+      {preferences.theme === "scheduled" && (
+        <div className="two times">
+          <TextField type="time" label="Light from" value={preferences.light_from} onChange={(event) => event.target.value && update({ light_from: event.target.value })} />
+          <TextField type="time" label="Dark from" value={preferences.light_to} onChange={(event) => event.target.value && update({ light_to: event.target.value })} />
+        </div>
+      )}
+      <fieldset className="accents">
+        <legend>Accent colours</legend>
         <div>
-          {ACCENTS.map(([accent, name]) => (
+          {ACCENTS.map(([accent, name, colours]) => (
             <label key={accent} data-accent={accent}>
               <input type="radio" name="accent" checked={preferences.accent === accent} onChange={() => update({ accent })} />
-              <i aria-hidden />{name}
+              <i aria-hidden /><span><b>{name}</b><small>{colours}</small></span>
             </label>
           ))}
         </div>
+        <p className="hint">Green, amber and red for good, warning and critical stay the same in all five.</p>
       </fieldset>
-      <Segments label="Vault layout" value={preferences.layout} onChange={(layout) => update({ layout })}
-        options={[["hub", "Hub"], ["tiles", "Tiles"], ["focus", "Focus"], ["table", "Table"]]}
-        hint={{
-          hub: "Opens on favourites, recent items, health and backups.",
-          tiles: "Every item is a tile with its copy buttons.",
-          focus: "A slim list and one large item.",
-          table: "Rows you can sort, with the item below.",
-        }[preferences.layout]} />
-      <Segments label="Panels" value={preferences.panels} onChange={(panels) => update({ panels })}
-        options={[["notch", "Notch"], ["neon", "Neon"], ["frame", "Frame"]]} />
-      <Segments label="Buttons" value={preferences.buttons} onChange={(buttons) => update({ buttons })}
-        options={[["edge", "Light edge"], ["soft", "Soft"], ["capsule", "Capsule"], ["slant", "Slant"]]} />
-      <Segments label="Logo" value={preferences.logo} onChange={(logo) => update({ logo })} options={[["outline", "Outline"], ["filled", "Filled"]]} />
-      <Segments label="Motion" value={preferences.less_motion ? "calm" : "lively"} options={[["lively", "Lively"], ["calm", "Calm"]]}
-        hint="It is always calm when your computer asks for less motion." onChange={(motion) => update({ less_motion: motion === "calm" })} />
-      <Check label="Dim the other panels" hint="They step back while the pointer is on one." checked={preferences.dimming}
-        onChange={(dimming) => update({ dimming })} />
-      <Select label="Text size" value={preferences.text_size}
-        options={[90, 100, 110, 125, 150].map((percent) => [percent, `${percent}%`])}
+      <Segments label="Density" value={preferences.density} options={[["compact", "Compact"], ["comfortable", "Comfortable"], ["spacious", "Spacious"]]}
+        hint="Changes rows, tables, widgets, forms and the side bar together." onChange={(density) => update({ density })} />
+      <Select label="Text size" value={preferences.text_size} options={[90, 100, 110, 125, 150].map((percent) => [percent, `${percent}%`])}
         onChange={(text_size) => update({ text_size })} />
-      <Check label="Solid panels" hint="Nothing behind the window shows through. Easier to read, and lighter work for an older computer."
-        checked={preferences.solid_panels} onChange={(solid_panels) => update({ solid_panels })} />
+      <Check label="Reduce motion" hint="Always on when your computer asks for less motion." checked={preferences.less_motion}
+        onChange={(less_motion) => update({ less_motion })} />
+      <Check label="Solid surfaces" hint="No transparency anywhere, also around the unlock window." checked={preferences.solid_panels}
+        onChange={(solid_panels) => update({ solid_panels })} />
+    </>
+  );
+}
+
+function General({ status: { preferences }, update }: Props) {
+  return (
+    <>
+      <Check label="Keep running when the window closes" checked={preferences.keep_running}
+        hint={`${PRODUCT} stays in the tray, near the clock. Some Linux desktops show no tray.`}
+        onChange={(keep_running) => update({ keep_running })} />
       <Check label="Use a normal window" checked={preferences.normal_window}
-        hint="With your computer's own frame. Choose it if the corners around the lock screen are black. Turning it off again takes effect the next time Yaksha starts."
+        hint="With your computer's own frame. Choose it if the corners around the unlock window are black."
         onChange={(normal_window) => update({ normal_window })} />
     </>
   );
+}
+
+/** Says plainly what is not there. Nothing to press that does nothing. */
+function Missing({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <div className="missing">
+      <CircleDashed size={20} aria-hidden />
+      <div><strong>{name}</strong><p className="muted">{children}</p></div>
+      <span className="tag">Not available yet</span>
+    </div>
+  );
+}
+
+function Authentication(props: Props) {
+  return (
+    <>
+      <Password {...props} />
+      <h2>Other ways to unlock</h2>
+      <Missing name="PIN">The vault has no secure store for a PIN yet.</Missing>
+      <Missing name="Fingerprint or face">This needs your computer's own secure store, which the vault doesn't use yet.</Missing>
+    </>
+  );
+}
+
+function Sync() {
+  return <Missing name="Sync between devices">Your vault stays on this computer. Syncing through your own server is planned.</Missing>;
 }
 
 const KEYS: [string, string][] = [
@@ -269,7 +302,7 @@ function About(_: Props) {
       <Message>Yaksha is a test build. No independent expert has checked it. Use made-up passwords only.</Message>
       <p>Yaksha works without the internet and makes no connections. Websites open in your own browser.</p>
       <p className="quiet">
-        Open source under Apache 2.0. Passphrase words by the Electronic Frontier Foundation, CC BY 3.0 US. Seed phrase words from BIP-39, MIT. Chakra Petch, Inter and JetBrains
+        Open source under Apache 2.0. Passphrase words by the Electronic Frontier Foundation, CC BY 3.0 US. Seed phrase words from BIP-39, MIT. Space Grotesk, Inter and JetBrains
         Mono under the SIL Open Font License.
       </p>
     </>

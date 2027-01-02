@@ -36,8 +36,8 @@ export function App() {
   return (
     <Frame preferences={status?.preferences}>
       {screen()}
-      <Pairing />
-      <Wishes />
+      {/* Right after unlocking, the old page is about to go, and an answer given there would be lost. */}
+      {status?.screen === "open" && <><Pairing /><Wishes /></>}
       {status && <KeepsRunning lockAfter={status.preferences.lock_after} open={status.screen === "open"} />}
     </Frame>
   );
@@ -94,6 +94,11 @@ function KeepsRunning({ lockAfter, open }: { lockAfter: number | null; open: boo
   );
 }
 
+/** Whether now is between two times of the day, such as 07:00 and 19:00. The second may be after midnight. */
+function isDay(from: string, to: string, now = new Date().toTimeString().slice(0, 5)) {
+  return from <= to ? now >= from && now < to : now >= from || now < to;
+}
+
 /** The lock screen is always dark, so that locked and unlocked never look alike. */
 function useAppearance(status: Status | null) {
   const open = status?.screen === "open";
@@ -103,20 +108,23 @@ function useAppearance(status: Status | null) {
     const system = matchMedia("(prefers-color-scheme: light)");
     const page = document.documentElement;
     const apply = () => {
-      const light = preferences.theme === "light" || (preferences.theme === "system" && system.matches);
+      const light = preferences.theme === "light" || (preferences.theme === "system" && system.matches)
+        || (preferences.theme === "scheduled" && isDay(preferences.light_from, preferences.light_to));
       page.dataset.theme = open && light ? "light" : "dark";
     };
     apply();
     page.dataset.accent = preferences.accent;
-    page.dataset.panels = preferences.panels;
-    page.dataset.buttons = preferences.buttons;
-    page.dataset.logo = preferences.logo;
-    page.classList.toggle("dimming", preferences.dimming);
     page.classList.toggle("solid", preferences.solid_panels);
     page.classList.toggle("still", preferences.less_motion);
+    page.dataset.density = preferences.density;
     page.style.fontSize = `${preferences.text_size}%`;
     system.addEventListener("change", apply);
-    return () => system.removeEventListener("change", apply);
+    // Once a minute is enough to change at the chosen time, and only with a schedule.
+    const timer = preferences.theme === "scheduled" ? setInterval(apply, 60000) : undefined;
+    return () => {
+      system.removeEventListener("change", apply);
+      clearInterval(timer);
+    };
   }, [open, preferences]);
 }
 

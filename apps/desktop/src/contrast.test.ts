@@ -36,44 +36,35 @@ function contrast(a: Colour, b: Colour): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
-const INKS = ["text", "muted", "accent", "good", "warn", "bad"];
-const GROUNDS = ["panel", "panel-low", "panel-hot", "panel-hot-low", "control", "field"];
+const INKS = ["text", "muted", "accent", "good", "warn", "bad", "info"];
+const GROUNDS = ["bg", "panel", "raised", "control", "field"];
 const TEXT: [string, string][] = [
   ...INKS.flatMap((ink) => GROUNDS.map((ground): [string, string] => [ink, ground])),
   ...["selected", "control-hot"].flatMap((ground) => ["text", "muted"].map((ink): [string, string] => [ink, ground])),
   ...["digit", "symbol", "text"].map((ink): [string, string] => [ink, "control"]),
-  ...["text", "muted", "accent", "warn"].map((ink): [string, string] => [ink, "visor"]),
-  ["text", "bg"], ["muted", "bg"], ["on-fill", "fill"], ["on-fill", "fill-hot"],
+  ...["text", "muted", "accent", "warn"].map((ink): [string, string] => [ink, "side"]),
+  ["on-fill", "action"], ["on-fill", "fill-hot"],
 ];
 /** Outlines, focus rings and the logo. */
 const GRAPHICS: [string, string][] = [
-  ["outline", "panel"], ["outline", "panel-low"], ["outline", "field"], ["logo", "panel"], ["logo", "panel-low"], ["eyes", "panel"], ["eyes", "panel-low"],
-  ["edge-hot", "panel"], ["text", "panel-hot"],
+  ["outline", "bg"], ["outline", "panel"], ["outline", "field"], ["logo", "side"], ["logo", "panel"], ["eyes", "side"], ["eyes", "panel"], ["edge-hot", "panel"],
 ];
 
 const accents = [...css.matchAll(/\[data-accent="(\w+)"\]/g)].map((found) => found[1]!);
 
-test("all seven accents are there", () => expect(accents).toHaveLength(7));
+test("all five accents are there", () => expect(accents).toHaveLength(5));
 
 describe.each(["dark", "light"])("%s", (theme) => {
   test.each(accents)("%s", (accent) => {
     const tokens = { ...block(`[data-theme="${theme}"]`), ...block(`[data-accent="${accent}"]`) };
     const colour = (name: string) => resolve(`var(--${name})`, tokens);
-    const dim = Number(tokens.dim);
     const failed: string[] = [];
-    const check = (ink: string, ground: string, least: number, dimmed: boolean) => {
-      // A dimmed panel lets the window's ground through its text and its own ground alike.
-      const seen = (name: string) => (dimmed ? blend(colour(name), colour("bg"), dim) : colour(name));
-      const found = contrast(seen(ink), seen(ground));
-      if (found < least) failed.push(`${ink} on ${ground}${dimmed ? ", dimmed" : ""}: ${found.toFixed(2)}`);
+    const check = (ink: string, ground: string, least: number) => {
+      const found = contrast(colour(ink), colour(ground));
+      if (found < least) failed.push(`${ink} on ${ground}: ${found.toFixed(2)}`);
     };
-    for (const dimmed of [false, true]) {
-      for (const [ink, ground] of TEXT) {
-        // What is under the pointer is never dimmed.
-        if (!dimmed || !ground.includes("hot")) check(ink, ground, 4.5, dimmed);
-      }
-    }
-    for (const [ink, ground] of GRAPHICS) check(ink, ground, 3, false);
+    for (const [ink, ground] of TEXT) check(ink, ground, 4.5);
+    for (const [ink, ground] of GRAPHICS) check(ink, ground, 3);
     expect(failed).toEqual([]);
   });
 });

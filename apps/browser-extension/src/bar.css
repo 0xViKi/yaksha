@@ -77,8 +77,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .act { flex: none; height: 42px; margin: 5px 5px 5px 2px; min-width: 86px; padding: 0 20px 0 28px; text-align: center; font-weight: 600; transition: scale .1s; }
 .act > .glass { background: var(--control); }
 .act.lit { color: var(--on-fill); }
-.act.lit > .glass { background: linear-gradient(180deg, color-mix(in srgb, var(--fill) 88%, #fff), var(--fill) 55%); }
-[data-theme=light] .act.lit > .glass { background: linear-gradient(180deg, color-mix(in srgb, var(--deep) 88%, #fff), var(--deep) 55%); }
+.act.lit > .glass { background: linear-gradient(180deg, color-mix(in srgb, var(--action) 88%, #fff), var(--action) 55%); }
 .act.lit > .edge path { stroke: #ffffff59; }
 [data-theme=light] .act.lit > .edge path { stroke: transparent; }
 .act:hover > .glass { background: var(--control-hot); }
