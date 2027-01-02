@@ -9,6 +9,7 @@ use zeroize::Zeroizing;
 
 use crate::app::{App, now};
 use crate::items::main_secret;
+use crate::one_time::key_of;
 use crate::view::Health;
 use crate::{AppError, Strength, strength};
 
@@ -23,7 +24,13 @@ pub(crate) struct HealthCache {
     /// Hashes with a key that is new for each unlock, so that equal passwords can be found
     /// without keeping them.
     key: RandomState,
-    items: BTreeMap<ItemId, (u64, Option<Password>)>,
+    items: BTreeMap<ItemId, Known>,
+}
+
+struct Known {
+    revision: u64,
+    password: Option<Password>,
+    has_code: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -51,18 +58,20 @@ impl HealthCache {
         let present: BTreeSet<ItemId> = live.iter().map(|(id, _, _)| *id).collect();
         self.items.retain(|id, _| present.contains(id));
         for (id, revision, summary) in live {
-            if self.items.get(&id).is_some_and(|(known, _)| *known == revision) {
+            if self.items.get(&id).is_some_and(|known| known.revision == revision) {
                 continue;
             }
-            let password = match password(vault, id, revision)? {
+            let secret = vault.reveal(id, Some(revision))?;
+            let password = match main_secret(&secret.fields).map(|field| &field.value) {
                 Some(text) => Some(Password {
                     hash: self.key.hash_one(text.as_str()),
-                    strength: strength(&text),
-                    since: unchanged_since(vault, id, &text, summary.modified, now)?,
+                    strength: strength(text),
+                    since: unchanged_since(vault, id, text, summary.modified, now)?,
                 }),
                 None => None,
             };
-            self.items.insert(id, (revision, password));
+            let has_code = key_of(&secret.fields).is_some();
+            self.items.insert(id, Known { revision, password, has_code });
             if started.elapsed() > PIECE {
                 break;
             }
@@ -86,7 +95,7 @@ impl HealthCache {
     }
 
     fn passwords(&self) -> impl Iterator<Item = (ItemId, Password)> {
-        self.items.iter().filter_map(|(id, (_, password))| Some((*id, (*password)?)))
+        self.items.iter().filter_map(|(id, known)| Some((*id, known.password?)))
     }
 
     fn with(&self, wanted: impl Fn(Password) -> bool) -> BTreeSet<ItemId> {
@@ -110,12 +119,16 @@ impl HealthCache {
     }
 
     pub(crate) fn strength(&self, id: ItemId) -> Option<Strength> {
-        self.items.get(&id)?.1.map(|password| password.strength)
+        self.items.get(&id)?.password.map(|password| password.strength)
     }
 
     /// `None` if the item was not looked at yet.
     pub(crate) fn has_password(&self, id: ItemId) -> Option<bool> {
-        self.items.get(&id).map(|(_, password)| password.is_some())
+        self.items.get(&id).map(|known| known.password.is_some())
+    }
+
+    pub(crate) fn has_code(&self, id: ItemId) -> bool {
+        self.items.get(&id).is_some_and(|known| known.has_code)
     }
 }
 

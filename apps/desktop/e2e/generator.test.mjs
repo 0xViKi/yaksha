@@ -91,7 +91,7 @@ test("the generator", async (t) => {
     await app.press("Generate");
     await makes((made) => made.split(" ").length === 21, "the choices are gone");
     await app.press("Close");
-    await app.press("Lock");
+    await app.press("Lock now");
     await app.see("Vault locked");
     await app.unlock();
     await app.settled();

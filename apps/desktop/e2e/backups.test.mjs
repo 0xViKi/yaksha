@@ -101,7 +101,7 @@ test("a history in two places", async (t) => {
 
   await step("the file on the drive restores a chosen snapshot", async () => {
     await app.wait(async () => (await readdir(drive)).length === 2, 20_000, "the old full copy is still on the drive");
-    await app.press("Lock");
+    await app.press("Lock now");
     await app.see("Vault locked");
     await (await app.find(By.css(".more summary"))).click();
     await app.press("Restore a backup");

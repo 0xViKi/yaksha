@@ -11,6 +11,10 @@ website: string, modified: number, has_username: boolean,
  */
 has_password: boolean, 
 /**
+ * False until `App::health` has looked at the item.
+ */
+has_code: boolean, 
+/**
  * Known once `App::health` has looked at the item.
  */
 strength: Strength | null, };

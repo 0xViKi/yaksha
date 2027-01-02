@@ -4,4 +4,8 @@ export type FieldView = { name: string,
 /**
  * `None` for a concealed field. `App::reveal` returns its value.
  */
-value: string | null, };
+value: string | null, 
+/**
+ * Whether `App::one_time_code` makes codes from it.
+ */
+one_time: boolean, };

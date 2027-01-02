@@ -9,7 +9,7 @@ import { call } from "../ipc";
 import { Button, Check, Dialog, Field, Form, IconButton, PasswordField, Select, StrengthMeter, TextField, useAction, useStrength, useToast } from "../ui";
 import { Generator } from "./Generator";
 import { folderOptions } from "./Places";
-import { type ItemType, MAIN_FIELD, TYPES } from "./types";
+import { CODE_FIELD, type ItemType, MAIN_FIELD, TYPES } from "./types";
 
 /** Starts a new item where the user is looking. */
 function blank(view: View): Draft {
@@ -55,6 +55,7 @@ export function Editor(
   const main = MAIN_FIELD[draft?.item_type ?? ""];
   const mainIndex = draft?.fields.findIndex((field) => field.name === main?.name) ?? -1;
   const secret = draft?.fields[mainIndex]?.value ?? "";
+  const codeIndex = draft?.fields.findIndex((field) => field.name === CODE_FIELD) ?? -1;
   const strength = useStrength(draft?.item_type === "login" ? secret : "");
   if (!draft) return errorMessage;
 
@@ -67,6 +68,11 @@ export function Editor(
     if (!main) return;
     const field = { name: main.name, value, concealed: true };
     setFields(mainIndex < 0 ? [field, ...draft.fields] : draft.fields.with(mainIndex, { ...field }));
+  };
+  const setCode = (value: string) => {
+    const field = { name: CODE_FIELD, value, concealed: true };
+    if (codeIndex >= 0) setFields(value ? draft.fields.with(codeIndex, field) : draft.fields.toSpliced(codeIndex, 1));
+    else if (value) setFields(draft.fields.toSpliced(mainIndex + 1, 0, field));
   };
   const setField = (index: number, part: Partial<DraftField>) => {
     const field = draft.fields[index];
@@ -100,6 +106,10 @@ export function Editor(
           hint={strength && <StrengthMeter strength={strength} />}
           after={<IconButton icon={WandSparkles} label={`Generate a ${main.label.toLowerCase()}`} onClick={() => setGenerating(true)} />} />
       )}
+      {(draft.item_type === "login" || codeIndex >= 0) && (
+        <PasswordField label="Key for one-time codes" value={draft.fields[codeIndex]?.value ?? ""} onChange={(event) => setCode(event.target.value)}
+          hint="Optional. Paste the key or the otpauth:// link that the website shows beside its QR code. Yaksha then makes the codes, so anyone who opens your vault has both your password and your codes. If a website refuses them, check your computer's clock." />
+      )}
       {!note && (
         <Field label="Websites" hint="One on each line.">
           {(id, hintId) => (
@@ -109,7 +119,7 @@ export function Editor(
         </Field>
       )}
 
-      {draft.fields.map((field, index) => index !== mainIndex && (
+      {draft.fields.map((field, index) => index !== mainIndex && index !== codeIndex && (
         <fieldset key={index} className="inner extra-field">
           <legend className="only-heard">Extra field {field.name}</legend>
           <TextField label="Field name" value={field.name} onChange={(event) => setField(index, { name: event.target.value })} />

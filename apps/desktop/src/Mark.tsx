@@ -1,10 +1,9 @@
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 
 import word from "../../../assets/brand/logo/svg/wordmark-on-dark.svg";
 
-/** The guardian. Its eyes follow the pointer. They close, narrow or light up by the classes around it. */
-export function Mark({ size, open }: { size: number; open?: boolean }) {
-  const eyes = useRef<SVGGElement>(null);
+/** Lets eyes follow the pointer, at most this far in the units of their picture. */
+export function useGaze(eyes: RefObject<SVGGElement | null>, across: number, down: number) {
   useEffect(() => {
     const look = (event: PointerEvent) => {
       const element = eyes.current;
@@ -12,8 +11,8 @@ export function Mark({ size, open }: { size: number; open?: boolean }) {
       const box = element.ownerSVGElement?.getBoundingClientRect();
       if (!box) return;
       const toward = (distance: number, most: number) => Math.max(-most, Math.min(most, distance / 45));
-      const x = toward(event.clientX - box.left - box.width / 2, 5);
-      const y = toward(event.clientY - box.top - box.height / 2, 3);
+      const x = toward(event.clientX - box.left - box.width / 2, across);
+      const y = toward(event.clientY - box.top - box.height / 2, down);
       element.style.transform = `translate(${x}px, ${y}px)`;
     };
     const ahead = () => {
@@ -25,7 +24,13 @@ export function Mark({ size, open }: { size: number; open?: boolean }) {
       window.removeEventListener("pointermove", look);
       document.removeEventListener("pointerleave", ahead);
     };
-  }, []);
+  }, [eyes, across, down]);
+}
+
+/** The guardian. Its eyes follow the pointer. They close, narrow or light up by the classes around it. */
+export function Mark({ size, open }: { size: number; open?: boolean }) {
+  const eyes = useRef<SVGGElement>(null);
+  useGaze(eyes, 5, 3);
   return (
     <svg className={`mark ${open ? "open" : ""}`} viewBox="-4 -6 208 204" width={size} height={size} aria-hidden>
       <path className="outline" d="M96 131H46L38 112 24 92 28 76 86 84 96 93.3ZM104 93.3 114 84 172 76 176 92 162 112 154 131H104Z" />

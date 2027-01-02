@@ -1,13 +1,16 @@
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useState } from "react";
 
 import type { Status } from "./bindings/Status";
 import { Frame } from "./frame";
+import { duration } from "./format";
 import { asError, call } from "./ipc";
 import { ConfirmKey } from "./locked/ConfirmKey";
 import { Create } from "./locked/Create";
 import { Locked } from "./locked/Locked";
 import { Scene } from "./locked/Scene";
-import { Message } from "./ui";
+import { Button, Dialog, Message } from "./ui";
 import { Vault } from "./vault/Vault";
 
 /** Milliseconds between two reports that the user is active. */
@@ -29,7 +32,12 @@ export function App() {
   useAppearance(status);
   useActivity(status?.screen === "open" || status?.screen === "confirm_key");
 
-  return <Frame preferences={status?.preferences}>{screen()}</Frame>;
+  return (
+    <Frame preferences={status?.preferences}>
+      {screen()}
+      {status && <KeepsRunning lockAfter={status.preferences.lock_after} open={status.screen === "open"} />}
+    </Frame>
+  );
 
   function screen() {
   if (error) return <Scene title="Yaksha can't start"><Message>{error}</Message></Scene>;
@@ -46,6 +54,41 @@ export function App() {
       return <Vault status={status} refresh={refresh} />;
   }
   }
+}
+
+/** Says once that closing the window does not end Yaksha. Rust decides when. */
+function KeepsRunning({ lockAfter, open }: { lockAfter: number | null; open: boolean }) {
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    const stop = listen("closing", () => setAsked(true));
+    return () => void stop.then((stop) => stop());
+  }, []);
+  // Without a tray there is no other way to end Yaksha. The open vault asks about unsaved changes first.
+  useEffect(() => {
+    if (open) return;
+    const quit = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "q") void call("quit");
+    };
+    window.addEventListener("keydown", quit);
+    return () => window.removeEventListener("keydown", quit);
+  }, [open]);
+  if (!asked) return null;
+  return (
+    <Dialog title="Yaksha keeps running" onClose={() => setAsked(false)}>
+      <p>
+        Without its window, Yaksha stays in the tray, near the clock. Open it from there, or start it again.
+        {open && ` Your vault stays open${lockAfter ? ` until nobody has used it for ${duration(lockAfter)}` : ""}, and locks when the computer sleeps or its screen locks.`}
+      </p>
+      <p className="muted">You can change this in Settings, under Locking.</p>
+      <footer>
+        <Button onClick={() => void call("quit")}>Quit instead</Button>
+        <Button kind="primary" onClick={() => {
+          setAsked(false);
+          void getCurrentWindow().close();
+        }}>Close the window</Button>
+      </footer>
+    </Dialog>
+  );
 }
 
 /** The lock screen is always dark, so that locked and unlocked never look alike. */

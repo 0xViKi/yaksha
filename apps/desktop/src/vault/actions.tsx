@@ -1,5 +1,5 @@
 // What can be done with an item from anywhere: open it, and copy a part of it.
-import { Globe, KeyRound, type LucideIcon, User } from "lucide-react";
+import { Globe, KeyRound, Timer, type LucideIcon, User } from "lucide-react";
 import { createContext, useContext } from "react";
 
 import type { Row } from "../bindings/Row";
@@ -18,6 +18,7 @@ export const useItemActions = () => useContext(ItemActions);
 export const PARTS: Record<What, { name: string; icon: LucideIcon; keys: string; has: (row: Row) => boolean }> = {
   username: { name: "Username", icon: User, keys: "Ctrl+B", has: (row) => row.has_username },
   password: { name: "Password", icon: KeyRound, keys: "Ctrl+C", has: (row) => row.has_password },
+  code: { name: "Code", icon: Timer, keys: "Ctrl+T", has: (row) => row.has_code },
   website: { name: "Website", icon: Globe, keys: "Ctrl+Shift+U", has: (row) => !!row.website },
 };
 export const EVERY = Object.keys(PARTS) as What[];

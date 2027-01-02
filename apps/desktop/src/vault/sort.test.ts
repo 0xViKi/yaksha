@@ -4,7 +4,7 @@ import type { Row } from "../bindings/Row";
 import { recent, sorted } from "./sort";
 
 const row = (id: string, modified: number, part: Partial<Row> = {}): Row => ({
-  id, title: id, subtitle: "", item_type: "login", favourite: false, website: "", modified, has_username: false, has_password: true,
+  id, title: id, subtitle: "", item_type: "login", favourite: false, website: "", modified, has_username: false, has_password: true, has_code: false,
   strength: null, ...part,
 });
 const ids = (rows: Row[]) => rows.map((row) => row.id).join("");

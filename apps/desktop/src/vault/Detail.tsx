@@ -1,9 +1,10 @@
 import { ALargeSmall, Copy, ExternalLink, Eye, EyeOff, Folder, Pencil, RotateCcw, Star, Tag, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
+import type { CodeView } from "../bindings/CodeView";
 import type { FolderView } from "../bindings/FolderView";
 import type { ItemView } from "../bindings/ItemView";
-import { count, day } from "../format";
+import { count, day, halves } from "../format";
 import { asError, call } from "../ipc";
 import { Button, Check, Dialog, Form, IconButton, Message, PasswordField, StrengthMeter, useAction, useCopy, useToast } from "../ui";
 import { ItemIcon } from "./actions";
@@ -112,7 +113,7 @@ export function ItemFields(
       {item.username && plain("Username", item.username)}
       {item.fields.map((field, index) => {
         const label = fieldLabel(field.name);
-        return field.value === null
+        return field.one_time ? <CodeRow key={index} item={item} label={label} /> : field.value === null
           ? <ConcealedRow key={index} item={item} index={index} label={label} hideAfter={hideAfter} />
           : plain(label, field.value);
       })}
@@ -165,6 +166,48 @@ function ConcealedRow({ item, index, label, hideAfter }: { item: ItemView; index
         onClick={() => void (shown === null ? reveal(setShown) : setShown(null))} />
       <IconButton icon={Copy} label={`Copy ${label.toLowerCase()}`} onClick={() => copy(label, () => call("copy_field", where))} />
       {large !== null && <LargeType title={`${label} of ${item.title}`} text={large} hideAfter={hideAfter} onClose={closeLarge} />}
+    </FieldRow>
+  );
+}
+
+/** The code of this moment, with the time it has left. */
+function CodeRow({ item, label }: { item: ItemView; label: string }) {
+  const [view, setView] = useState<CodeView | null>(null);
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  const copy = useCopy();
+  const toast = useToast();
+  const { id, revision } = item;
+  const over = !view || now >= view.ends;
+  useEffect(() => {
+    if (!over) return;
+    let current = true;
+    call("one_time_code", { id, revision }).then(
+      (next) => current && setView(next),
+      (error) => current && toast(asError(error).message),
+    );
+    return () => {
+      current = false;
+    };
+    // `view` too: a code can end on its way here, and then the next one is needed at once.
+  }, [over, view, id, revision, toast]);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now() / 1000), 250);
+    return () => clearInterval(timer);
+  }, []);
+  const left = view ? Math.max(0, Math.ceil(view.ends - now)) : 0;
+  return (
+    <FieldRow label={label} value={view && (
+      <span className={`code ${left <= 5 ? "ending" : ""}`}>
+        <span className="digits" aria-label={[...view.code].join(" ")} role="img">{halves(view.code)}</span>
+        <svg className="ring-left" viewBox="0 0 24 24" aria-hidden>
+          <circle cx="12" cy="12" r="9" pathLength="100" />
+          <circle cx="12" cy="12" r="9" pathLength="100" strokeDasharray={`${(left / view.period) * 100} 100`} />
+        </svg>
+        <small>{left} s</small>
+      </span>
+    )}>
+      {/* Makes a new code, in case this one just ended. An older version has no button, like its website. */}
+      {item.current && <IconButton icon={Copy} label="Copy one-time code" onClick={() => copy(label, () => call("copy_item", { id, what: "code" }))} />}
     </FieldRow>
   );
 }

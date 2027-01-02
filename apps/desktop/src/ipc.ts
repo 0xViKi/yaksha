@@ -7,6 +7,7 @@ import type { BackupView } from "./bindings/BackupView";
 import type { Browse } from "./bindings/Browse";
 import type { Changes } from "./bindings/Changes";
 import type { CheckView } from "./bindings/CheckView";
+import type { CodeView } from "./bindings/CodeView";
 import type { Draft } from "./bindings/Draft";
 import type { Generated } from "./bindings/Generated";
 import type { GeneratorOptions } from "./bindings/GeneratorOptions";
@@ -34,6 +35,7 @@ type Commands = {
   status: [None, Status];
   touch: [None, null];
   lock: [None, null];
+  quit: [None, null];
   select_vault: [{ index: number }, null];
   forget_vault: [None, null];
   pick_vault: [None, boolean];
@@ -61,6 +63,7 @@ type Commands = {
   browse: [{ query: Query }, Browse];
   item: [{ id: string; revision: number | null }, ItemView];
   reveal: [{ id: string; revision: number | null; field: number }, string];
+  one_time_code: [{ id: string; revision: number | null }, CodeView];
   edit: [{ id: string }, Draft];
   save: [{ draft: Draft }, Saved];
   set_favourite: [{ id: string; favourite: boolean }, null];

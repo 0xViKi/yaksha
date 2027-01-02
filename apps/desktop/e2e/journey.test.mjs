@@ -180,7 +180,7 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
   });
 
   await step("locking removes everything from the page", async () => {
-    await app.press("Lock");
+    await app.press("Lock now");
     await app.see("Vault locked");
     const page = await app.driver.getPageSource();
     assert.ok(!page.includes("Library card") && !page.includes("reader@example.com"));
@@ -206,7 +206,7 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
     const next = await app.confirmKey();
     assert.notEqual(next, recoveryKey);
     await app.see("Library card");
-    await app.press("Lock");
+    await app.press("Lock now");
     await app.unlock(PASSWORD);
     await app.see("isn't the master password");
     await app.unlock(NEW_PASSWORD);

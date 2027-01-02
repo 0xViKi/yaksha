@@ -3,7 +3,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{Home, NEW_PASSWORD, PASSWORD, code, login, titles};
-use yaksha_app::{Code, KeyPurpose, LockReason, Notice, Screen, View};
+use yaksha_app::{Closing, Code, KeyPurpose, LockReason, Notice, Screen, View};
 
 #[test]
 fn create_confirm_lock_and_unlock() {
@@ -151,6 +151,27 @@ fn locks_when_idle() {
     app.update_preferences(never).unwrap();
     assert!(!app.tick(after(1_000_000)));
     assert!(app.lock(LockReason::Sleep), "sleep still locks");
+}
+
+#[test]
+fn closing_the_window() {
+    let home = Home::new();
+    let mut app = home.start();
+    assert_eq!(app.closing(), Closing::Quit, "there is no vault yet");
+    app.create("Home", PASSWORD).unwrap();
+    assert_eq!(app.closing(), Closing::Quit, "the key is not confirmed");
+    let key = app.pending_key().unwrap().key.to_string();
+    app.confirm_key(&key).unwrap();
+    assert_eq!(app.closing(), Closing::Explain);
+    assert_eq!(app.closing(), Closing::Hide);
+    app.lock(LockReason::User);
+    assert_eq!(app.closing(), Closing::Hide);
+
+    let mut app = home.start();
+    assert_eq!(app.closing(), Closing::Hide, "it is explained only once");
+    let ends = yaksha_app::Preferences { keep_running: false, ..app.preferences().clone() };
+    app.update_preferences(ends).unwrap();
+    assert_eq!(app.closing(), Closing::Quit);
 }
 
 #[test]

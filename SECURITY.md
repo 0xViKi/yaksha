@@ -13,6 +13,8 @@ No password manager can protect an unlocked vault on a computer controlled by an
 - While the vault is open, a program running as the same user can read the screen, the clipboard and the app's memory.
 - Some clipboard managers keep copied text even after Yaksha clears it.
 - Typed passwords and shown secrets can stay in the memory of the web view after locking, until it reuses that memory.
+- A login can also hold the key for its one-time codes. Anyone who opens that vault then has both. Keep those keys in another app if you want them apart.
+- Closing the window keeps Yaksha running with the vault open, until the usual timer, sleep or screen lock. Settings can lock it or end Yaksha instead.
 - Linux has no way to keep a window out of screenshots.
 - Backups open with the vault's own master password or recovery key at the time of the backup. Changing the password does not change older ones, unless you say that somebody may know it, or you used the recovery key. Then Yaksha locks the history again, and drives that are away when they return.
 - Forgetting an item and locking backups again can't reach copies that were made outside Yaksha. A drive can keep traces of files that were replaced.

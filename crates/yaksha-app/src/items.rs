@@ -10,14 +10,16 @@ use zeroize::Zeroizing;
 
 use crate::app::{App, CopyText, now};
 use crate::health::HealthCache;
+use crate::one_time::{CODE_FIELD, CodeKey, holds_key, key_of, link_for};
 use crate::view::{
     Browse, Counts, Draft, DraftField, FieldView, FolderView, ItemView, Query, Row, Saved, TagView,
     VersionView, View, What,
 };
-use crate::{AppError, strength};
+use crate::{AppError, CodeView, strength};
 
 /// The vault suggests removing items after this many days in Trash.
 const TRASH_DAYS: u32 = 30;
+const NO_CODE: &str = "This item has no one-time codes.";
 const TYPES: [&str; 4] = ["login", "note", "api_key", "custom"];
 
 impl App {
@@ -132,6 +134,7 @@ impl App {
                 .map(|field| FieldView {
                     name: field.name.clone(),
                     value: (!field.concealed).then(|| field.value.clone()),
+                    one_time: holds_key(field) && CodeKey::parse(&field.value).is_ok(),
                 })
                 .collect(),
             notes: Zeroizing::new(secret.notes.clone()),
@@ -149,6 +152,15 @@ impl App {
         let secret = self.open_mut()?.vault.reveal(parse_id(id)?, revision.map(u64::from))?;
         let field = secret.fields.get(field);
         field.map(|f| f.value.clone()).ok_or_else(|| AppError::invalid("That field is gone."))
+    }
+
+    /// The one-time code of this moment. Watching it is not using the vault, so it does not put
+    /// off the automatic lock.
+    pub fn one_time_code(&mut self, id: &str, revision: Option<u32>) -> Result<CodeView, AppError> {
+        let vault = &self.open_quietly()?.vault;
+        let secret = vault.reveal(parse_id(id)?, revision.map(u64::from))?;
+        let key = key_of(&secret.fields);
+        key.map(|key| key.code_at(now())).ok_or_else(|| AppError::invalid(NO_CODE))
     }
 
     /// An item with its secrets, for editing.
@@ -181,7 +193,7 @@ impl App {
         })
     }
 
-    /// The username, main secret or first website of an item, for the clipboard.
+    /// The username, main secret, one-time code or first website of an item, for the clipboard.
     pub fn copy_text_of(&mut self, id: &str, what: What) -> Result<CopyText, AppError> {
         let id = parse_id(id)?;
         let vault = &self.open_mut()?.vault;
@@ -191,6 +203,11 @@ impl App {
             What::Website => {
                 let first = summary.urls.first().cloned().unwrap_or_default();
                 (first.into(), "This item has no website.")
+            }
+            What::Code => {
+                let secret = vault.reveal(id, None)?;
+                let code = key_of(&secret.fields).map(|key| key.code_at(now()).code);
+                (code.unwrap_or_default(), NO_CODE)
             }
             What::Password => {
                 let secret = vault.reveal(id, None)?;
@@ -212,6 +229,10 @@ impl App {
         let fields = || draft.fields.iter().filter(|f| !f.name.is_empty() || !f.value.is_empty());
         if fields().any(|field| field.name.trim().is_empty()) {
             return Err(AppError::invalid("Give every extra field a name."));
+        }
+        let keys = || fields().filter(|f| f.name.trim() == CODE_FIELD && !f.value.is_empty());
+        if keys().count() > 1 {
+            return Err(AppError::invalid("An item can hold one code key."));
         }
         let folder = draft.folder.as_deref().map(parse_id).transpose()?;
         let id = draft.id.as_deref().map(parse_id).transpose()?;
@@ -241,15 +262,28 @@ impl App {
             let fields = old.iter().flat_map(|(_, secret)| &secret.fields);
             fields.filter(|f| f.name == name).map(|f| f.extra.clone()).next().unwrap_or_default()
         };
+        let known = |value: &str| {
+            let mut fields = old.iter().flat_map(|(_, secret)| &secret.fields);
+            fields.any(|field| field.name == CODE_FIELD && *field.value == value)
+        };
+        let mut kept = Vec::new();
+        for field in fields() {
+            let name = field.name.trim();
+            // One that was there before stays, even if only another program understands it.
+            let is_key = name == CODE_FIELD && !field.value.is_empty() && !known(&field.value);
+            kept.push(Field {
+                name: name.into(),
+                value: if is_key {
+                    link_for(&field.value, &draft.title, &draft.username)?
+                } else {
+                    field.value.clone()
+                },
+                concealed: field.concealed || is_key,
+                extra: unknown(name),
+            });
+        }
         let secret = Secret {
-            fields: fields()
-                .map(|field| Field {
-                    name: field.name.trim().into(),
-                    value: field.value.clone(),
-                    concealed: field.concealed,
-                    extra: unknown(field.name.trim()),
-                })
-                .collect(),
+            fields: kept,
             notes: draft.notes.to_string(),
             extra: old.as_ref().map_or_else(Map::new, |(_, secret)| secret.extra.clone()),
         };
@@ -434,9 +468,11 @@ fn known_type(item_type: &str) -> &str {
 }
 
 /// Where an item keeps its main secret: the named field for it, or else the first hidden one.
+/// Never the key of its one-time codes, which nobody means by "password".
 pub(crate) fn main_secret(fields: &[Field]) -> Option<&Field> {
     let named = |name: &str| fields.iter().find(|f| f.name == name && !f.value.is_empty());
-    let hidden = || fields.iter().find(|f| f.concealed && !f.value.is_empty());
+    let hidden =
+        || fields.iter().find(|f| f.concealed && !f.value.is_empty() && f.name != CODE_FIELD);
     named("password").or_else(|| named("key")).or_else(hidden)
 }
 
@@ -454,6 +490,7 @@ fn row(id: ItemId, summary: &Summary, organiser: &Organiser, health: &HealthCach
         has_password: health
             .has_password(id)
             .unwrap_or_else(|| ["login", "api_key"].contains(&summary.item_type.as_str())),
+        has_code: health.has_code(id),
         strength: health.strength(id),
     }
 }

@@ -19,7 +19,7 @@ arboard = { version = "3.7", default-features = false, features = ["wayland-data
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # macOS offers see-through windows only through a private interface.
-tauri = { version = "2.13", features = ["macos-private-api"] }
+tauri = { version = "2.13", features = ["image-png", "macos-private-api", "tray-icon"] }
 tauri-plugin-dialog = "2.9"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2.5"

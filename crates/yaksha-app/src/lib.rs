@@ -12,6 +12,7 @@ mod health;
 mod history;
 mod items;
 mod keys;
+mod one_time;
 mod places;
 mod seen;
 mod send;
@@ -19,7 +20,7 @@ mod settings;
 mod throttle;
 mod view;
 
-pub use app::{App, CopyText, Dirs, LockReason, Notice, Screen, Status, VaultView};
+pub use app::{App, Closing, CopyText, Dirs, LockReason, Notice, Screen, Status, VaultView};
 pub use backup::{
     BackupKind, BackupSource, BackupStatus, BackupView, PickedView, PlaceView, Report,
 };
@@ -27,6 +28,7 @@ pub use error::{AppError, Code};
 pub use generator::{Generated, GeneratorOptions, Group, LetterCase, Strength, generate, strength};
 pub use history::{Change, ChangeView, Changes, Now, PastItem, SnapshotView};
 pub use keys::{GroupCheck, KeyCheck, KeyPurpose, PendingKey};
+pub use one_time::CodeView;
 pub use places::{LookJob, Looked, Place, SetupPlaces, SheetRisk};
 pub use send::{CheckJob, CheckView, Found, PlaceCheck, PlaceProblem, SendJob, Sent};
 pub use settings::{

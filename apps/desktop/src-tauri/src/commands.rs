@@ -11,10 +11,10 @@ use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use yaksha_app::{
-    AppError, BackupSource, BackupView, Browse, Changes, CheckView, Code, Draft, Generated,
-    GeneratorOptions, Health, ItemView, KeyCheck, LockReason, PastItem, PendingKey, Preferences,
-    Query, Report, Saved, SetupPlaces, SheetRisk, SnapshotView, Status, Strength, VersionView,
-    What,
+    AppError, BackupSource, BackupView, Browse, Changes, CheckView, Code, CodeView, Draft,
+    Generated, GeneratorOptions, Health, ItemView, KeyCheck, LockReason, PastItem, PendingKey,
+    Preferences, Query, Report, Saved, SetupPlaces, SheetRisk, SnapshotView, Status, Strength,
+    VersionView, What,
 };
 use zeroize::Zeroizing;
 
@@ -92,6 +92,7 @@ forward! {
     health() -> Health;
     item(id: String, revision: Option<u32>) -> ItemView;
     reveal(id: String, revision: Option<u32>, field: usize) -> Text;
+    one_time_code(id: String, revision: Option<u32>) -> CodeView;
     edit(id: String) -> Draft;
     save(draft: Draft) -> Saved;
     set_favourite(id: String, favourite: bool) -> ();
@@ -140,6 +141,11 @@ pub fn touch(yaksha: State<'_, Yaksha>) {
 #[tauri::command(async)]
 pub fn lock(handle: AppHandle) {
     crate::lock(&handle, LockReason::User);
+}
+
+#[tauri::command(async)]
+pub fn quit(handle: AppHandle) {
+    crate::quit(&handle);
 }
 
 #[tauri::command(async)]

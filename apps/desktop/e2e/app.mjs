@@ -17,6 +17,8 @@ const BINARY = process.env.YAKSHA_APP ?? join(import.meta.dirname, "../src-tauri
 /** Set it to keep pictures of each screen. */
 const PICTURES = process.env.PICTURES;
 const WAIT = 20_000;
+/** Where the tray library puts the menu, by the name of the icon. */
+const TRAY_MENU = "/org/ayatana/NotificationItem/tray_icon_tray_app_yaksha/Menu";
 
 export const PASSWORD = "made up words for tests";
 export { By, error, Key };
@@ -29,7 +31,8 @@ const freePort = () =>
     });
   });
 
-export async function start(test) {
+/** `more` adds to the variables that the app starts with. */
+export async function start(test, more = () => ({})) {
   const home = await mkdtemp(join(tmpdir(), "yaksha-e2e-"));
   const screen = spawn("Xvfb", ["-displayfd", "3", "-screen", "0", "1600x1000x24", "-nolisten", "tcp"], {
     stdio: ["ignore", "ignore", "ignore", "pipe"],
@@ -49,6 +52,7 @@ export async function start(test) {
     GDK_BACKEND: "x11",
     TAURI_AUTOMATION: "true",
     TAURI_WEBVIEW_AUTOMATION: "true",
+    ...await more(home),
   };
   // The bus address is written down, so that a test can send a message on the same bus.
   const server = spawn("dbus-run-session", [
@@ -246,6 +250,38 @@ class App {
     await this.wait(async () => !(await xdotool("search", "--onlyvisible", "--name", title).catch(() => "")), 5000, `the picker is still open: ${title}`);
   }
 
+  /** Whether the window shows, also to somebody who looks for it from outside. */
+  async onScreen() {
+    const { stdout } = await run("xdotool", ["search", "--onlyvisible", "--name", "^Yaksha$"], { env: this.env }).catch(() => ({ stdout: "" }));
+    return !!stdout.trim();
+  }
+
+  /** Presses a button that hides the window. The driver would wait for a hidden page to draw itself. */
+  async pressToHide(name) {
+    const button = await this.find(By.xpath(`//button[normalize-space(.)=${quote(name)} or @aria-label=${quote(name)}]`));
+    await this.driver.executeScript("setTimeout(() => arguments[0].click(), 50)", button);
+  }
+
+  /** What happens when the user starts Yaksha from the menu while it runs. */
+  async startAgain() {
+    await run(BINARY, [], { env: this.env, timeout: 10_000 });
+  }
+
+  /** Chooses from the tray menu, as a desktop's panel does over the message bus. */
+  async chooseInTray(name) {
+    const gdbus = async (...args) => (await run("gdbus", ["call", "--session", ...args], { env: this.env })).stdout;
+    const names = await gdbus("--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.ListNames");
+    // Only one of them has the menu, and some never answer.
+    const found = await Promise.any([...names.matchAll(/'(:[\d.]+)'/g)].map(async ([, dest]) => {
+      const menu = ["--timeout", "3", "--dest", dest, "--object-path", TRAY_MENU, "--method"];
+      const layout = await gdbus(...menu, "com.canonical.dbusmenu.GetLayout", "--", "0", "-1", "[]");
+      const id = new RegExp(`\\((\\d+), \\{[^}]*'label': <'${name}'>`).exec(layout)?.[1];
+      if (!id) throw new Error(layout);
+      return [...menu, "com.canonical.dbusmenu.Event", id, "clicked", "<0>", "0"];
+    }));
+    await gdbus(...found);
+  }
+
   /** What a desktop sends when the user locks the screen. */
   lockScreen() {
     return run("dbus-send", [
@@ -269,7 +305,7 @@ class App {
       const { preferences } = await call("status");
       await call("update_preferences", { preferences: { ...preferences, ...args[0] } });
     `, change);
-    await this.press("Lock");
+    await this.press("Lock now");
     await this.see("Vault locked");
     await this.unlock();
     await this.settled();

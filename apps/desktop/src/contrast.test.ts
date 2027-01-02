@@ -42,6 +42,7 @@ const TEXT: [string, string][] = [
   ...INKS.flatMap((ink) => GROUNDS.map((ground): [string, string] => [ink, ground])),
   ...["selected", "control-hot"].flatMap((ground) => ["text", "muted"].map((ink): [string, string] => [ink, ground])),
   ...["digit", "symbol", "text"].map((ink): [string, string] => [ink, "control"]),
+  ...["text", "muted", "accent", "warn"].map((ink): [string, string] => [ink, "visor"]),
   ["text", "bg"], ["muted", "bg"], ["on-fill", "fill"], ["on-fill", "fill-hot"],
 ];
 /** Outlines, focus rings and the logo. */

@@ -22,4 +22,8 @@ normal_window: boolean, solid_panels: boolean, less_motion: boolean,
 /**
  * Percent.
  */
-text_size: number, lock_after: number | null, lock_on_minimise: boolean, clear_clipboard_after: number | null, hide_secrets_after: number, block_screenshots: boolean, automatic_backups: boolean, };
+text_size: number, lock_after: number | null, lock_on_minimise: boolean, 
+/**
+ * Whether Yaksha stays in the tray when its window closes.
+ */
+keep_running: boolean, lock_on_close: boolean, clear_clipboard_after: number | null, hide_secrets_after: number, block_screenshots: boolean, automatic_backups: boolean, };

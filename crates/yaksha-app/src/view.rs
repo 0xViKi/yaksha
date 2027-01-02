@@ -33,6 +33,8 @@ page_types! {
         Username,
         /// The main secret, whatever its field is called.
         Password,
+        /// The one-time code of this moment.
+        Code,
         Website,
     }
 
@@ -83,6 +85,8 @@ page_types! {
         pub has_username: bool,
         /// A guess by type until `App::health` has looked at the item.
         pub has_password: bool,
+        /// False until `App::health` has looked at the item.
+        pub has_code: bool,
         /// Known once `App::health` has looked at the item.
         pub strength: Option<Strength>,
     }
@@ -150,6 +154,8 @@ page_types! {
         /// `None` for a concealed field. `App::reveal` returns its value.
         #[cfg_attr(test, ts(type = "string | null"))]
         pub value: Option<Zeroizing<String>>,
+        /// Whether `App::one_time_code` makes codes from it.
+        pub one_time: bool,
     }
 
     /// An item as the user edits it, with its secrets.
