@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use serde::Serialize;
 use tempfile::TempDir;
@@ -16,6 +17,10 @@ use crate::page_types;
 use crate::settings::{Newest, PlaceWarning, hex};
 
 const EXTENSION: &str = "yaksha-history";
+
+/// Held while a job uses a place. Only one at a time can open the history there, and a check would
+/// otherwise say that it could not be read while it is being brought up to date.
+static PLACE: Mutex<()> = Mutex::new(());
 
 page_types! {
     /// Why a place could not be brought up to date.
@@ -85,6 +90,7 @@ impl SendJob {
     }
 
     fn send(&self, source: &History, task: &Task, number: usize) -> Arrival {
+        let _place = PLACE.lock().unwrap_or_else(PoisonError::into_inner);
         if !task.folder.is_dir() {
             return Arrival::failed(PlaceProblem::Away);
         }
@@ -324,6 +330,7 @@ impl CheckJob {
     }
 
     fn look(&self, source: &History, folder: &Path) -> Found {
+        let _place = PLACE.lock().unwrap_or_else(PoisonError::into_inner);
         if !folder.is_dir() {
             return Found::Away;
         }

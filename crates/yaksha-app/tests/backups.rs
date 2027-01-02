@@ -172,6 +172,21 @@ fn places_get_everything_and_catch_up() {
     assert_eq!(code(app.remove_place(0)), Code::Invalid, "the own folder stays");
 }
 
+#[test]
+fn a_check_waits_while_a_place_is_brought_up_to_date() {
+    let (_home, mut app, _drive, _) = with_drive();
+    for second in 1..=30 {
+        app.take_snapshot("", at(second)).unwrap();
+        let check = app.check_history().unwrap();
+        let send = app.backup_tick(at(second)).unwrap();
+        let sending = std::thread::spawn(|| send.run());
+        let found = check.run().places[0].found;
+        assert!(matches!(found, Found::Good | Found::Behind), "{found:?} in round {second}");
+        app.sent(sending.join().unwrap(), at(second));
+        assert_eq!(place(&app, 1).problem, None, "round {second}");
+    }
+}
+
 /// The window asks beside the app, because a network drive may take minutes to answer.
 #[test]
 fn a_place_that_does_not_answer_holds_nothing_up() {
