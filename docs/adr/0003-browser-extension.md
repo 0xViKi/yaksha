@@ -21,3 +21,12 @@ Date: 2 January 2027. Status: accepted where V is named. The rest are Claude's c
 | Only items of the type Login are offered | Notes and API keys don't say where their secrets may go | An address in another type of item has no effect |
 | 20 different addresses a minute count only when a secret is asked for | Open tabs look for logins all the time | A taken-over browser can still learn for which addresses there are logins, with their titles and usernames |
 | The extension's ID comes from a key whose private half was thrown away | The ID must be known before there is a store version, and only packages outside a store need the private half | A store may give another ID, which is then added |
+| The extension is plain TypeScript, CSS and DOM, without a framework | The same script runs in every website, so it has to be small and easy to check | One file for the page, one for the background, one for the popup |
+| The bar is in the browser's top layer, in a closed shadow root, and its rules for itself are marked important | A website's own rules can't win against those | Something else in the top layer can still cover it, so each click is checked too |
+| A website that keeps pushing the bar away gets no bar | The user could not trust what they see | After 20 times in ten seconds, until the page loads again |
+| In Firefox, nothing is filled while another pop-up of the page overlaps the bar | Only Chromium can tell which of them is on top | Close the pop-up first. This is rare |
+| The app hears only scheme, host and port of a page | It needs no more, and addresses can hold secrets | Logins can't depend on a folder |
+| The script in a page never gets the browser's key, and a page without a password field gets only the username | That script is the part that a website could take over | Browsers that can, keep the key away from it. In older versions of Firefox that line is weaker |
+| A typed login is offered for saving only after the form is gone, or the next page has no login form | A wrong password should not be saved | If a website shows its login form on every page, nothing is offered |
+| The offer to save comes before filling another login | Somebody just made an account, and would lose its password | Closing the offer brings the other one back |
+| Logins that were used since unlocking come first | It is what people expect | The app forgets the order when it locks, and never saves it |

@@ -32,7 +32,7 @@ export function Browsers() {
   const sandboxed = view.browsers.filter((browser) => browser.sandboxed).map((browser) => browser.name);
   return (
     <>
-      <Message kind="info">Yaksha's browser extension isn't ready yet. Until then, this page is only for testing the connection.</Message>
+      <Message kind="info">Turn on your browser here, then load Yaksha's extension in it and press Connect there. The extension is a test version, and isn't in any store yet.</Message>
       {errorMessage}
       <div>
         <h2>On this computer</h2>

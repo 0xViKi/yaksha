@@ -13,7 +13,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use yaksha_app::{AppError, BrowsersView, Code, Connection, LockReason, Outcome};
 use yaksha_browser::{
-    Answer, Hosts, LIMIT, Listener, Refusal, Reply, Roots, Stream, listen, parse_request,
+    Answer, Ask, Hosts, LIMIT, Listener, Refusal, Reply, Roots, Stream, listen, parse_request,
     read_frame, write_frame,
 };
 use zeroize::Zeroizing;
@@ -121,12 +121,16 @@ fn serve(handle: &AppHandle, stream: Arc<Stream>) {
     while let Ok(Some(message)) = read_frame(&mut &*stream) {
         let (answer, close) = match parse_request(&message) {
             Ok(request) => {
+                let saves = matches!(request.ask, Ask::Save { .. });
                 let (id, outcome) = (request.id, {
                     let yaksha = handle.state::<Yaksha>();
                     let mut app = yaksha.app();
                     app.browser_ask(connection, request.ask, unix_time())
                 });
                 let close = matches!(outcome, Outcome::Close(_));
+                if saves && matches!(outcome, Outcome::Reply(_)) {
+                    let _ = handle.emit("items", ());
+                }
                 (carry_out(handle, id, outcome), close)
             }
             Err(Some(answer)) => (answer, false),

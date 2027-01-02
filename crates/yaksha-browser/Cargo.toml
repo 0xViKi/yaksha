@@ -24,6 +24,8 @@ yaksha-crypto.workspace = true
 [dev-dependencies]
 proptest.workspace = true
 sha2.workspace = true
+# Writes the types that the extension uses. They are checked in, so it builds without Rust.
+ts-rs.workspace = true
 
 [lints]
 workspace = true

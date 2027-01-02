@@ -187,6 +187,13 @@ class App {
     `, element);
   }
 
+  /** Unfolds "More choices". After locking, the window is still getting smaller, and a click would miss. */
+  async more() {
+    const summary = await this.find(By.css(".more summary"));
+    await this.still(summary);
+    await summary.click();
+  }
+
   async input(label) {
     const dialog = (await this.driver.findElements(By.css("dialog[open]"))).length ? "//dialog[@open]" : "";
     const found = await this.find(By.xpath(`${dialog}//label[normalize-space(.)=${quote(label)}]`));

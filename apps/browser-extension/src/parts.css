@@ -1,0 +1,9 @@
+/* What the bar and the popup share. */
+.eyes { overflow: visible; width: 48px; height: 18px; flex: none; }
+.iris { fill: var(--other); filter: drop-shadow(0 0 5px var(--other)); transform-box: fill-box; transform-origin: center; transition: transform .22s var(--ease); animation: blink 7s infinite; }
+.lids { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; opacity: 0; transition: opacity .14s .08s; filter: drop-shadow(0 0 4px var(--glow)); }
+.shut .iris { transform: scaleY(0); }
+.shut .lids { opacity: 1; }
+[data-theme=light] .lids { stroke: var(--fill); }
+@keyframes blink { 0%, 96%, 100% { scale: 1; } 98% { scale: 1 .08; } }
+.still *, .still { animation: none !important; transition: none !important; }
