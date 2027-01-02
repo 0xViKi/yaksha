@@ -54,7 +54,7 @@ for (const [kind, more] of Object.entries(kinds)) {
   for (const size of sizes) cpSync(at(`../../assets/brand/extension/locked-${size}.png`), join(out, `icons/app-${size}.png`));
   for (const size of [16, 32, 48]) cpSync(at(`src/icons/off-${size}.png`), join(out, `icons/off-${size}.png`));
   for (const [name, file] of Object.entries({
-    head: "chakra-petch/files/chakra-petch-latin-600-normal",
+    head: "space-grotesk/files/space-grotesk-latin-600-normal",
     text: "inter/files/inter-latin-400-normal",
     bold: "inter/files/inter-latin-600-normal",
     secret: "jetbrains-mono/files/jetbrains-mono-latin-500-normal",

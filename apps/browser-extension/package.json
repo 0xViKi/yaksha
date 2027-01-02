@@ -6,13 +6,13 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && node build.mjs",
-    "test": "node --test e2e/forms.test.mjs",
+    "test": "node --test e2e/forms.test.mjs e2e/bar.test.mjs",
     "e2e": "node --test --test-concurrency=1 e2e/*.test.mjs"
   },
   "devDependencies": {
-    "@fontsource/chakra-petch": "^6.0.3",
     "@fontsource/inter": "^6.0.3",
     "@fontsource/jetbrains-mono": "^6.0.3",
+    "@fontsource/space-grotesk": "^6.0.2",
     "@types/chrome": "^0.3.10",
     "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1",

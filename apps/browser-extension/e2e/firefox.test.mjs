@@ -61,11 +61,12 @@ test("signing in with Yaksha in Firefox", { timeout: 180_000 }, async (t) => {
     await mkdir(PICTURES, { recursive: true });
     await writeFile(join(PICTURES, `${name}.png`), await ask("GET", "/screenshot"), "base64");
   };
-  /** The bar is in the middle at the top, and 460 wide. */
+  /** Fill is at the right end of the bar. */
+  const fill = () => run('(({ right, top }) => [Math.round(right - 45), Math.round(top + 26)])(document.querySelector(":popover-open").getBoundingClientRect())');
   const pressFill = async () => {
     await until('!!document.querySelector(":popover-open")', "no bar");
     await pause(900);
-    await click(Math.round(await run("document.documentElement.clientWidth") / 2 + 185), 40);
+    await click(...await fill());
   };
   const value = (name) => `document.querySelector("[name=${name}]").value`;
 
@@ -145,6 +146,7 @@ test("signing in with Yaksha in Firefox", { timeout: 180_000 }, async (t) => {
     await go(`${address}/login`);
     await until('!!document.querySelector(":popover-open")', "no bar");
     await pause(900);
+    const point = await fill();
     await run(`(() => {
       addEventListener("toggle", (event) => event.stopImmediatePropagation(), true);
       const cover = Object.assign(document.createElement("div"), { popover: "manual" });
@@ -153,7 +155,7 @@ test("signing in with Yaksha in Firefox", { timeout: 180_000 }, async (t) => {
       cover.showPopover();
     })()`);
     await pause(700);
-    await click(Math.round(await run("document.documentElement.clientWidth") / 2 + 185), 40);
+    await click(...point);
     await pause(700);
     assert.equal(await run(value("pass")), "");
   });

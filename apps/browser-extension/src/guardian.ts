@@ -21,14 +21,17 @@ const SMALL = {
 };
 const INK = "#07080d";
 
-export const DEFAULT_LOOK: Look = { theme: "system", accent: "violet", logo: "outline", less_motion: false, solid_panels: false };
+export const DEFAULT_LOOK: Look = { theme: "system", accent: "fusion", logo: "outline", less_motion: false, solid_panels: false };
+
+/** The two colours of an accent. An older or newer app can name one that isn't in this theme. */
+const coloursOf = (accent: string) => new RegExp(`\\[data-accent="${accent.replace(/\W/g, "")}"\\][^}]*--fill: (#\\w+)[^}]*--other: (#\\w+)`).exec(theme);
 
 /** Sets the app's look on the element around everything that is drawn. */
 export function dress(element: HTMLElement, look: Look | null) {
   const { theme, accent, less_motion, solid_panels } = look ?? DEFAULT_LOOK;
   const dark = theme === "system" ? matchMedia("(prefers-color-scheme: dark)").matches : theme !== "light";
   element.dataset.theme = dark ? "dark" : "light";
-  element.dataset.accent = accent;
+  element.dataset.accent = coloursOf(accent) ? accent : DEFAULT_LOOK.accent;
   element.classList.toggle("still", less_motion || matchMedia("(prefers-reduced-motion: reduce)").matches);
   element.classList.toggle("solid", solid_panels || matchMedia("(prefers-reduced-transparency: reduce)").matches);
 }
@@ -50,8 +53,7 @@ export type Mood = "open" | "locked" | "off";
 /** The toolbar icon. It has no ground, so a dark edge keeps it readable on any toolbar. */
 export function icon(size: number, mood: Mood, look: Look | null): ImageData {
   const { accent, logo } = look ?? DEFAULT_LOOK;
-  const colours = new RegExp(`\\[data-accent="${accent.replace(/\W/g, "")}"\\][^}]*--fill: (#\\w+)[^}]*--other: (#\\w+)`).exec(theme);
-  const [fill, other] = [colours?.[1] ?? "#b48cff", colours?.[2] ?? "#ffd60a"];
+  const [, fill, other] = (coloursOf(accent) ?? coloursOf(DEFAULT_LOOK.accent)) as unknown as [string, string, string];
   const canvas = new OffscreenCanvas(size, size);
   const draw = canvas.getContext("2d")!;
   draw.lineJoin = "round";

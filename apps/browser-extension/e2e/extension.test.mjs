@@ -348,14 +348,20 @@ test("signing in with Yaksha", { timeout: 240_000 }, async (t) => {
     await tab.has({ user: "desk@library.test" });
     assert.equal(await tab.value("pass"), "");
 
+    /** The middle of Fill, which is at the right end of the bar. */
+    const fill = () => tab.page.evaluate(() => {
+      const { right, top } = document.querySelector("[popover]").getBoundingClientRect();
+      return [right - 45, top + 26];
+    });
     const filled = {};
     for (const [name, trick] of Object.entries(TRICKS)) for (const wait of trick.includes("setInterval") ? [800] : [0, 800]) {
       await open("/login");
       await tab.sees("Staff desk");
       await pause(900);
+      const [x, y] = await fill();
       await tab.page.evaluate(trick);
       await pause(wait);
-      await tab.page.mouse.click(685, 40);
+      await tab.page.mouse.click(x, y);
       await pause(400);
       (filled[name] ??= []).push(!!(await tab.value("pass")));
     }
@@ -363,10 +369,11 @@ test("signing in with Yaksha", { timeout: 240_000 }, async (t) => {
     await open("/login");
     await tab.sees("Staff desk");
     await pause(700);
-    await tab.page.evaluate(() => document.elementFromPoint(685, 40).dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true })));
+    const point = await fill();
+    await tab.page.evaluate(([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true })), point);
     await pause(300);
     assert.equal(await tab.value("pass"), "", "a faked click");
-    assert.equal(await tab.page.evaluate(() => document.elementFromPoint(685, 40).shadowRoot), null);
+    assert.equal(await tab.page.evaluate(() => document.querySelector("[popover]").shadowRoot), null);
     // Rules of the page can't hide it from the user, so this is an honest click.
     await open("/host-see-through");
     await tab.sees("Staff desk");

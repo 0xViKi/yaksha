@@ -317,7 +317,7 @@ function popupView(): PopupView {
     if (!state.allowed) return digits ? "waiting" : "new";
     return state.open ? "open" : "locked";
   };
-  return { state: where(), look: app.look, vault: state.vault, locks_at: state.locks_at, digits, message };
+  return { state: where(), look: app.look, vault: state.vault, locks_at: state.locks_at, time: app.time, digits, message };
 }
 
 /** The name to show in the app. It is only what this browser says about itself. */

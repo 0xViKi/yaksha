@@ -6,6 +6,7 @@ import type { Look } from "./bindings/Look";
 import type { Problem } from "./bindings/Problem";
 import type { Reply } from "./bindings/Reply";
 import type { State } from "./bindings/State";
+import { now } from "./wire";
 
 const HOST = "io.github.0xviki.yaksha";
 const PATIENCE = 10_000;
@@ -22,6 +23,8 @@ export class App {
   reachable = false;
   running = false;
   state = NOBODY;
+  /** Seconds until the vault locks, counted from the last time that something was done in it. */
+  time: number | null = null;
   look: Look | null = null;
   #port: chrome.runtime.Port | null = null;
   #next = 1;
@@ -91,6 +94,8 @@ export class App {
         break;
       case "state": {
         const { event: _, ...state } = message;
+        if (!state.locks_at) this.time = null;
+        else if (!this.time || state.locks_at > (this.state.locks_at ?? 0)) this.time = state.locks_at - now();
         this.state = state;
         if (state.look) {
           this.look = state.look;
@@ -115,6 +120,7 @@ export class App {
   #gone() {
     this.running = false;
     this.state = NOBODY;
+    this.time = null;
     for (const answer of [...this.#waiting.values()]) answer(new Refused("off", "Yaksha isn't running."));
   }
 }

@@ -1,4 +1,4 @@
-// The bar on the page: three pieces of glass in the browser's top layer, in a shadow root that the website can't open.
+// The bar on the page: the eyes, and a piece that opens and unfolds, in the browser's top layer, in a shadow root that the website can't open.
 import theme from "../../desktop/src/theme.css";
 import style from "./bar.css";
 import type { Look } from "./bindings/Look";
@@ -29,6 +29,9 @@ export interface Face {
   /** How much of the time is left, from 0 to 1. */
   left?: number;
   rows?: Row[];
+  /** Nothing to read: the bar stays small until the user points at it. */
+  small?: boolean;
+  sign?: "ok" | "warn";
 }
 
 export type Click = { type: "act" } | { type: "extra" } | { type: "close" } | { type: "row"; id: string };
@@ -48,12 +51,16 @@ function outline(corners: Corner[]): string {
     return `${i ? "L" : "M"}${toward(corner, corners[(i + n - 1) % n]!)}Q${x.toFixed(1)} ${y.toFixed(1)} ${toward(corner, corners[(i + 1) % n]!)}`;
   }).join("")}Z`;
 }
+/** How far the slanted edges lean, and the height of the bar that they belong to. */
+const LEAN = 17;
+const ROW = 52;
 const SHAPES = {
-  guard: (w: number, h: number) => outline([[0, 0, 18], [w, 0, 7], [w - 18, h, 8], [0, h, 18]]),
-  middle: (w: number, h: number) => outline([[18, 0, 8], [w, 0, 7], [w - 18, h, 8], [0, h, 7]]),
-  act: (w: number, h: number) => outline([[18, 0, 8], [w, 0, 18], [w, h, 18], [0, h, 7]]),
-  list: (w: number, h: number) => outline([[0, 0, 16], [w, 0, 16], [w, h - 20, 12], [w - 18, h, 12], [0, h, 16]]),
+  guard: (w: number, h: number) => outline([[0, 0, 11], [w, 0, 4], [w - LEAN, h, 4], [0, h, 11]]),
+  // Below its first row it is as wide as it can be.
+  hull: (w: number, h: number) => outline([[LEAN, 0, 5], [w - 13, 0, 3], [w, 13, 3], [w, h, 11], ...(h > ROW + 12 ? [[0, h, 11], [0, ROW, 5]] : [[0, h, 5]]) as Corner[]]),
+  act: (w: number, h: number) => outline([[h * 0.34, 0, 5], [w - 9, 0, 3], [w, 9, 3], [w, h, 7], [0, h, 5]]),
 };
+const SIGNS = { ok: "m5 12.5 4.5 4.5L19 7.5", warn: "M12 3.5 2.5 20h19zM12 10v4M12 17v.01" };
 type Shape = keyof typeof SHAPES;
 
 function make(tag: string, attributes: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElement {
@@ -64,17 +71,20 @@ function make(tag: string, attributes: Record<string, string> = {}, ...children:
 }
 
 function pane(shape: Shape, tag: string, attributes: Record<string, string>, ...children: Node[]) {
-  const edge = svg("svg", { class: "edge", "aria-hidden": "true" }, svg("path", {}), svg("path", { class: "lit", pathLength: "100" }));
+  const edge = svg("svg", { class: "edge", "aria-hidden": "true" }, svg("path", {}));
   return make(tag, { ...attributes, class: `pane ${shape} ${attributes.class ?? ""}`, "data-shape": shape },
-    make("span", { class: "shade" }, make("i")), make("span", { class: "glass" }), edge, ...children);
+    make("span", { class: "glass" }), edge, ...children);
 }
+
+const icon = (name: string, d: string) => svg("svg", { class: name, viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d }));
+const key = (name: string, does: string) => make("span", {}, make("kbd", {}, name), does);
 
 function fit(panes: Iterable<HTMLElement>) {
   for (const pane of panes) {
     const { offsetWidth: w, offsetHeight: h } = pane;
     if (!w || !h) continue;
     const d = SHAPES[pane.dataset.shape as Shape](w, h);
-    for (const part of pane.querySelectorAll<HTMLElement>(":scope > .glass, :scope > .shade > i")) part.style.clipPath = `path("${d}")`;
+    pane.querySelector<HTMLElement>(":scope > .glass")!.style.clipPath = `path("${d}")`;
     for (const path of pane.querySelectorAll(":scope > .edge path")) path.setAttribute("d", d);
   }
 }
@@ -82,7 +92,10 @@ function fit(panes: Iterable<HTMLElement>) {
 export class Bar {
   readonly host = make("div", { popover: "manual" });
   #root = this.host.attachShadow({ mode: "closed" });
+  /** The widths of the host. */
+  #widths = make("style");
   #bar = make("div", { class: "bar", role: "dialog", "aria-label": "Yaksha" });
+  #defs: SVGElement;
   #shown = false;
   #place?: Element;
   #open = false;
@@ -102,7 +115,10 @@ export class Bar {
   constructor(readonly clicked: (click: Click) => void) {
     const sheet = make("style");
     sheet.textContent = theme.replaceAll(":root", ":host") + parts + style;
-    this.#root.append(sheet, this.#bar);
+    const rim = svg("linearGradient", { id: "rim", x1: "0", y1: "0", x2: "1", y2: "1" },
+      svg("stop", { offset: "0", class: "from" }), svg("stop", { offset: "0.45", class: "middle" }), svg("stop", { offset: "1", class: "to" }));
+    this.#defs = svg("svg", { class: "defs", "aria-hidden": "true" }, rim);
+    this.#root.append(sheet, this.#widths, this.#bar);
     this.#root.addEventListener("click", (event) => this.#click(event as MouseEvent));
     this.#root.addEventListener("keydown", (event) => this.#key(event as KeyboardEvent));
     // The website has no business with what happens in here.
@@ -120,6 +136,7 @@ export class Bar {
       // Whatever opens goes on top, also something that was below before.
       if (event.isTrusted && this.#shown && event.target !== this.host && (event as ToggleEvent).newState === "open") this.front();
     }, true);
+    for (const name of ["pointerover", "focusin"]) this.#root.addEventListener(name, (event) => this.#glide(event.target as Element));
     addEventListener("pointermove", (event) => this.#look(event), { passive: true });
   }
 
@@ -240,7 +257,7 @@ export class Bar {
       if (!plain) return false;
     }
     if (!this.host.matches(":popover-open") || !this.#clear || this.#overlapped() || performance.now() - this.#since < SETTLES) return false;
-    const middle = this.#root.querySelector(".middle") ?? button;
+    const middle = this.#root.querySelector(".top") ?? button;
     return [button, middle].every((part) => {
       const { left, top, width, height } = part.getBoundingClientRect();
       const points = [[0.5, 0.5], [0.3, 0.3], [0.7, 0.7], [0.3, 0.7], [0.7, 0.3]] as const;
@@ -284,6 +301,46 @@ export class Bar {
     rows[(at + step + rows.length) % rows.length]?.focus();
   }
 
+  /** The mark in the list follows the pointer and the keyboard. */
+  #glide(target: Element) {
+    const row = target.closest<HTMLElement>(".login");
+    const mark = this.#root.querySelector<HTMLElement>(".glide");
+    if (!row || !mark) return;
+    const first = !mark.style.opacity;
+    if (first) mark.style.transition = "none";
+    mark.style.transform = `translateY(${row.offsetTop}px)`;
+    if (first) {
+      mark.getBoundingClientRect();
+      mark.style.transition = "";
+    }
+    mark.style.opacity = "1";
+  }
+
+  /** Finds out how wide the bar is when it is small and when it is open. Its right edge has to stay where it is. */
+  measure() {
+    const words = this.#bar.querySelector<HTMLElement>(".words");
+    if (!this.#shown || !words || !this.#face) return;
+    const { code, act, small } = this.#face;
+    const bar = this.#bar;
+    bar.classList.add("sizing");
+    const natural = (part: Element) => {
+      (part as HTMLElement).style.width = "max-content";
+      const width = (part as HTMLElement).offsetWidth + 1;
+      (part as HTMLElement).style.width = "";
+      return width;
+    };
+    const title = natural(words.firstElementChild!);
+    const rest = Math.min(title, 180);
+    // The seconds of a code get a second digit again.
+    const full = Math.max(180, Math.min(Math.max(title, natural(words.lastElementChild!) + (code ? 10 : 0)), act ? 250 : 300));
+    bar.style.setProperty("--rest", `${rest}px`);
+    bar.style.setProperty("--full", `${full}px`);
+    const others = bar.offsetWidth - words.offsetWidth;
+    this.#widths.textContent = `:host { --half: ${(others + (small && matchMedia("(hover: hover)").matches ? rest : full)) / 2}px !important; --wide: ${others + full}px !important; }`;
+    bar.getBoundingClientRect();
+    bar.classList.remove("sizing");
+  }
+
   #look(event: PointerEvent) {
     const eyes = this.#shown && !this.#bar.classList.contains("still") && this.#root.querySelector<SVGElement>(".eyes");
     if (!eyes) return;
@@ -297,42 +354,49 @@ export class Bar {
   #draw() {
     const face = this.#face;
     if (!face) return;
-    const { title, text, act, extra, shut, code, left, rows } = face;
+    const { title, text, act, extra, shut, code, left, rows, small, sign } = face;
     // A code counts down each second. Only what changed is touched, so that the focus stays.
-    const shape = JSON.stringify([act, extra, shut, code, rows, this.#open, left === undefined, !code && title]);
-    if (shape !== this.#drawn) {
-      const focus = (this.#root.activeElement as HTMLElement | null)?.dataset.do;
+    const shape = JSON.stringify([act, extra, shut, code, rows, small, sign, this.#open, left === undefined, !code && [title, text]]);
+    const changed = shape !== this.#drawn;
+    const focus = (this.#root.activeElement as HTMLElement | null)?.dataset.do;
+    if (changed) {
       this.#drawn = shape;
-      const words = make("span", {}, make("b"), make("span", { class: "small" }));
-      const arrow = svg("svg", { class: "arrow", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "m6 9 6 6 6-6" }));
+      const open = this.#open && !!rows;
+      const words = make("span", { class: "words" }, make("b"), make("span", { class: "small" }));
+      const parts: Element[] = [...sign ? [icon(`sign ${sign}`, SIGNS[sign])] : [], words];
       const middle = rows
-        ? make("button", { class: "text", "data-do": "list", "aria-expanded": String(this.#open) }, words, make("span", { class: "count" }, String(rows.length)), arrow)
-        : make("div", { class: "text", role: "status" }, words);
+        ? make("button", { class: "text", "data-do": "list", "aria-expanded": String(open) }, ...parts, make("span", { class: "count" }, String(rows.length)), icon("arrow", "m6 9 6 6 6-6"))
+        : make("div", { class: "text", role: "status" }, ...parts);
       if (code) middle.classList.add("code");
-      const more = extra ? [make("button", { class: "extra", "data-do": "extra" }, extra)] : [];
-      const row = make("div", { class: "row" },
-        pane("guard", "div", { class: shut ? "shut" : "" }, eyes()),
-        pane("middle", "div", {}, middle, ...more, make("button", { class: "close", "data-do": "close", "aria-label": "Close" }, "×")));
-      if (act) row.append(pane("act", "button", { class: act.lit ? "lit" : "", "data-do": "act", "aria-disabled": String(!!act.busy) }, document.createTextNode(act.name)));
-      this.#bar.replaceChildren(row);
-      if (rows && this.#open) {
+      const top = make("div", { class: "top" }, middle, ...extra ? [make("button", { class: "extra", "data-do": "extra" }, extra)] : [],
+        make("button", { class: "close", "data-do": "close", "aria-label": "Close" }, icon("", "M18 6 6 18M6 6l12 12")));
+      if (act) top.append(pane("act", "button", { class: act.lit ? "lit" : "", "data-do": "act", "aria-disabled": String(!!act.busy) }, document.createTextNode(act.name)));
+      const hull = pane("hull", "div", {}, top);
+      if (left !== undefined) hull.querySelector(".edge")!.append(svg("path", { class: "lit", pathLength: "100" }));
+      if (open) {
+        const does = act?.name ?? "Fill";
         const logins = rows.map(({ id, title, text }) => make("button", { class: "login", "data-do": "row", "data-id": id },
           make("span", { class: "letter", "aria-hidden": "true" }, [...title.trim()][0]?.toUpperCase() ?? "?"),
           make("span", {}, make("b", {}, title), make("span", { class: "small" }, text)),
-          make("span", { class: "go", "aria-hidden": "true" }, "Fill")));
-        this.#bar.append(pane("list", "div", {}, make("div", { class: "scroll" }, ...logins)));
+          make("span", { class: "go", "aria-hidden": "true" }, does, make("kbd", {}, "↵"))));
+        hull.append(make("div", { class: "fold" }, make("div", {},
+          make("div", { class: "scroll" }, make("div", { class: "list" }, make("i", { class: "glide" }), ...logins)),
+          make("div", { class: "keys", "aria-hidden": "true" }, key("↑↓", "Choose"), key("↵", does), key("Esc", "Close")))));
       }
+      this.#bar.classList.toggle("wide", !small || open);
+      this.#bar.replaceChildren(this.#defs, pane("guard", "div", { class: shut ? "shut" : "" }, eyes()), hull);
+    }
+    const words = this.#bar.querySelector(".words")!;
+    words.firstElementChild!.textContent = title;
+    words.lastElementChild!.textContent = text;
+    if (left !== undefined) this.#bar.querySelector(".lit:not(.act)")!.setAttribute("stroke-dasharray", `${left * 100} 101`);
+    if (changed) {
+      this.measure();
       this.#sizes.disconnect();
       const panes = [...this.#bar.querySelectorAll<HTMLElement>(".pane")];
       for (const pane of panes) this.#sizes.observe(pane);
       fit(panes);
       if (focus) this.#root.querySelector<HTMLElement>(`[data-do=${focus}]`)?.focus();
     }
-    const words = this.#bar.querySelector(".text > span")!;
-    words.firstElementChild!.textContent = title;
-    words.lastElementChild!.textContent = text;
-    const lit = this.#bar.querySelector(".middle > .edge .lit")!;
-    if (left === undefined) lit.removeAttribute("stroke-dasharray");
-    else lit.setAttribute("stroke-dasharray", `${left * 100} 101`);
   }
 }
