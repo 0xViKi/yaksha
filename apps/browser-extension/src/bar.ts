@@ -280,6 +280,8 @@ export class Bar {
 
   #unfold(open: boolean, focus: boolean) {
     this.#open = open;
+    // With the keyboard it is there at once: Enter doesn't count before the login can be seen.
+    this.#bar.classList.toggle("quick", focus);
     this.#draw();
     if (focus) this.#root.querySelector<HTMLElement>(open ? ".login" : "[data-do=list]")?.focus();
   }

@@ -75,6 +75,13 @@ test("Fill works where it is seen first", async () => {
   assert.deepEqual(await page.evaluate("clicks"), [{ type: "act" }]);
 });
 
+test("quick keys choose an account", async () => {
+  await show(LOGIN);
+  await page.evaluate("bar.focus()");
+  for (const key of ["ArrowDown", "ArrowDown", "Enter"]) await page.keyboard.press(key);
+  assert.deepEqual(await page.evaluate("clicks"), [{ type: "row", id: "desk" }]);
+});
+
 test("nothing is cut off or outside the window", async () => {
   for (const width of [320, 375, 600, 1000]) for (const face of [LOGIN, ...MESSAGES]) {
     await show(face, width);

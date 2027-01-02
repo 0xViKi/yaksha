@@ -94,6 +94,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 /* The accounts unfold inside the same piece. */
 .fold { display: grid; grid-template-rows: 1fr; animation: unfold .24s var(--ease); }
 @keyframes unfold { from { grid-template-rows: 0fr; } }
+.quick .fold { animation: none; }
 .fold > div { overflow: hidden; min-height: 0; }
 .sizing .fold { display: none; }
 .scroll { max-height: min(330px, calc(100vh - 130px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--outline) transparent; border-top: 1px solid var(--line); }
