@@ -107,8 +107,8 @@ class User {
     await new Promise((resolve) => setTimeout(resolve, 700));
   }
 
-  async size() {
-    const text = await this.xdotool("getwindowgeometry", "--shell", await this.window());
+  async size(window) {
+    const text = await this.xdotool("getwindowgeometry", "--shell", window ?? await this.window());
     return ["WIDTH", "HEIGHT"].map((name) => Number(new RegExp(`${name}=(\\d+)`).exec(text)[1]));
   }
 
@@ -119,6 +119,17 @@ class User {
 
   key(name) {
     return this.xdotool("key", name);
+  }
+
+  /** Fails if a text stays in memory. What is given back can take a moment to go. */
+  async forgets(text) {
+    let left = [];
+    for (let tries = 0; tries < 20; tries++) {
+      left = await this.copies(text);
+      if (!left.length) return;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    assert.fail(`still in memory:\n${left.join("\n")}`);
   }
 
   /** Where a text is in the memory of the app and of the web engine's processes: the process, and what is around it. */
@@ -248,7 +259,7 @@ class App {
 
   /** Presses a button by the name a screen reader gives it. In an open dialog, only there. */
   async press(name) {
-    const button = `button[normalize-space(.)=${quote(name)} or span[@class="name"][normalize-space(.)=${quote(name)}] or @aria-label=${quote(name)} or starts-with(@aria-label, ${quote(`${name} (`)})]`;
+    const button = `button[normalize-space(.)=${quote(name)} or *[self::small or self::span[@class="name"]][normalize-space(.)=${quote(name)}] or @aria-label=${quote(name)} or starts-with(@aria-label, ${quote(`${name} (`)})]`;
     const locator = By.xpath(`//dialog[@open]//${button} | //body[not(.//dialog[@open])]//${button}`);
     await this.wait(async () => {
       for (const element of await this.driver.findElements(locator)) {
@@ -464,6 +475,20 @@ class App {
     await this.see("Vault locked");
     await this.unlock();
     await this.settled();
+  }
+
+  /** Goes to the generator's own window once it is there. */
+  async toGenerator() {
+    this.main ??= await this.driver.getWindowHandle();
+    const other = async () => (await this.driver.getAllWindowHandles()).find((window) => window !== this.main);
+    await this.wait(other, 8000, "no window for the generator");
+    await this.driver.switchTo().window(await other());
+  }
+
+  /** Back to the app's window. With `gone`, once the other one is closed. */
+  async toMain(gone = true) {
+    if (gone) await this.driver.wait(async () => (await this.driver.getAllWindowHandles()).length === 1, 8000, "the generator's window is still there");
+    await this.driver.switchTo().window(this.main);
   }
 
   /** The panels have arrived, and nothing moves any more. */

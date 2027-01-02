@@ -52,7 +52,7 @@ One row, called Strip, filled by the glass to its edges. Browsers draw popups as
 - **Lock control:** the guardian's eyes, the state, the vault's name and the time left. It locks at once. Unlocking opens the app's unlock box, because the master password is typed only there.
 - **Heartbeat:** beats while the vault is open, a small flat pulse while locked, grey while the app is closed.
 - **Find fields** looks at the page again, lights up what it found, and asks "Right?" or lets the user point at the fields.
-- **Generator** opens the desktop app's own generator.
+- **Generator** opens the desktop app's generator, in a small window of its own. If the vault is locked, that window asks for the master password first.
 - While the app is closed, the control starts it.
 
 The popup never shows a password or a list of logins.
@@ -136,7 +136,7 @@ These checks make the trick hard, not impossible.
 - Values go in as if typed, so that the site's own scripts notice. **Undo** puts back what was there.
 - **Changed password:** the item gets a new version, so the old password stays in its history.
 - **Typed logins** wait in the extension's memory for at most two minutes, until the user saves or closes the bar. They are never written to disk. JavaScript can't reliably wipe memory, so traces can remain until the browser reuses it.
-- **Generator:** the app opens it with a **Save and fill on** *site* button. It saves the login first and then fills, so that a new password can't get lost. On Wayland an app can't always bring itself to the front, and then the system only marks it.
+- **Generator:** the app opens it in a window of its own, with a **Save and fill** button and the name of the site. It saves the login first and then fills, so that a new password can't get lost. On Wayland an app can't always bring itself to the front, and then the system only marks it.
 - **Chosen fields** are kept in the vault, for up to 200 sites, as the fields' names and places. Older versions of Yaksha keep this data without using it.
 
 ## One-time codes

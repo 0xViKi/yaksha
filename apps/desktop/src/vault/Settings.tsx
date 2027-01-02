@@ -1,4 +1,4 @@
-import { AppWindow, CircleDashed, RefreshCw, SlidersHorizontal, Clipboard, FileLock2, History, Info, KeyRound, Keyboard, Lock, type LucideIcon, Palette } from "lucide-react";
+import { AppWindow, CircleDashed, Clipboard, Dices, FileLock2, History, Info, KeyRound, Keyboard, Lock, type LucideIcon, Palette, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import type { Accent } from "../bindings/Accent";
@@ -11,8 +11,9 @@ import { Button, Check, Confirm, Form, Message, Panel, PasswordField, Segments, 
 import { Plate } from "../motion";
 import { PRODUCT } from "../product";
 import { Browsers } from "./Browsers";
+import { Generator } from "./Generator";
 
-export type Section = "general" | "sync" | "look" | "locking" | "copying" | "browsers" | "vault" | "password" | "versions" | "keys" | "about";
+export type Section = "generator" | "general" | "sync" | "look" | "locking" | "copying" | "browsers" | "vault" | "password" | "versions" | "keys" | "about";
 type Props = { status: Status; refresh: () => Promise<void>; update: (part: Partial<Preferences>) => void };
 
 const SECTIONS: Record<Section, { name: string; icon: LucideIcon; show: (props: Props) => React.ReactNode }> = {
@@ -21,6 +22,7 @@ const SECTIONS: Record<Section, { name: string; icon: LucideIcon; show: (props: 
   locking: { name: "Security", icon: Lock, show: Locking },
   password: { name: "Authentication", icon: KeyRound, show: Authentication },
   vault: { name: "Vault", icon: FileLock2, show: VaultFile },
+  generator: { name: "Password generator", icon: Dices, show: GeneratorSettings },
   keys: { name: "Search and shortcuts", icon: Keyboard, show: Keys },
   browsers: { name: "Browsers", icon: AppWindow, show: Browsers },
   sync: { name: "Sync", icon: RefreshCw, show: Sync },
@@ -191,6 +193,15 @@ const KEYS: [string, string][] = [
   ["Ctrl+B", "Copy the username"], ["Ctrl+T", "Copy the one-time code"], ["Ctrl+U", "Open the website"], ["Ctrl+Shift+U", "Copy the website"], ["Ctrl+N", "New item"],
   ["Ctrl+G", "Password generator"], ["Ctrl+,", "Settings"], ["Esc", "Close the item"], ["Ctrl+L", "Lock at once"], ["Ctrl+Q", "Quit Yaksha"],
 ];
+
+function GeneratorSettings() {
+  return (
+    <>
+      <p>The generator keeps your last choices until the vault locks. What you choose here counts on its own page, too.</p>
+      <Generator />
+    </>
+  );
+}
 
 function Keys() {
   return (

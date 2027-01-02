@@ -9,11 +9,14 @@ import { asError, call } from "./ipc";
 import { ConfirmKey } from "./locked/ConfirmKey";
 import { Create } from "./locked/Create";
 import { Locked } from "./locked/Locked";
+import { QuickGenerator } from "./locked/QuickGenerator";
 import { Scene } from "./locked/Scene";
 import { Button, Dialog, Message } from "./ui";
 import { Pairing, Wishes } from "./vault/Browsers";
 import { Vault } from "./vault/Vault";
 
+/** Whether this is the generator's own window. */
+const GENERATOR = getCurrentWindow().label === "generator";
 /** Milliseconds between two reports that the user is active. */
 const REPORT_EVERY = 5000;
 
@@ -30,9 +33,25 @@ export function App() {
     }
   }, []);
   useEffect(() => void refresh(), [refresh]);
-  useAppearance(status);
+  // A browser can ask for another website while the generator's window is open.
+  useEffect(() => {
+    if (!GENERATOR) return;
+    const stop = listen("browsers", () => void refresh());
+    return () => void stop.then((stop) => stop());
+  }, [refresh]);
+  useAppearance(status, !GENERATOR);
   useActivity(status?.screen === "open" || status?.screen === "confirm_key");
 
+  if (GENERATOR) {
+    const { screen, wish } = status ?? {};
+    return (
+      <Frame preferences={status?.preferences}>
+        {error && <Scene title="Yaksha can't open its generator"><Message>{error}</Message></Scene>}
+        {status && screen === "locked" && <Locked only status={status} refresh={refresh} />}
+        {screen === "open" && wish?.kind === "new_login" && <QuickGenerator key={wish.number} wish={wish} />}
+      </Frame>
+    );
+  }
   return (
     <Frame preferences={status?.preferences}>
       {screen()}
@@ -82,7 +101,7 @@ function KeepsRunning({ lockAfter, open }: { lockAfter: number | null; open: boo
         Without its window, Yaksha stays in the tray, near the clock. Open it from there, or start it again.
         {open && ` Your vault stays open${lockAfter ? ` until nobody has used it for ${duration(lockAfter)}` : " until the screen sleeps"}, and locks when the computer sleeps or its screen locks.`}
       </p>
-      <p className="muted">You can change this in Settings, under Locking.</p>
+      <p className="muted">You can change this in Settings, under Security.</p>
       <footer>
         <Button onClick={() => void call("quit")}>Quit instead</Button>
         <Button kind="primary" onClick={() => {
@@ -99,9 +118,9 @@ function isDay(from: string, to: string, now = new Date().toTimeString().slice(0
   return from <= to ? now >= from && now < to : now >= from || now < to;
 }
 
-/** The lock screen is always dark, so that locked and unlocked never look alike. */
-function useAppearance(status: Status | null) {
-  const open = status?.screen === "open";
+/** What stands alone on the desktop is always dark, so that locked and unlocked never look alike. */
+function useAppearance(status: Status | null, whole: boolean) {
+  const open = whole && status?.screen === "open";
   const preferences = status?.preferences;
   useEffect(() => {
     if (!preferences) return;

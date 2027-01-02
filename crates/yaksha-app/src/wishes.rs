@@ -79,22 +79,39 @@ impl App {
         Some(wish.view.clone())
     }
 
-    /// Saves the login that the user made for a website, and tells the browser.
+    /// Whether a browser waits for the generator. True while the vault is locked, too.
+    pub fn generator_wanted(&self) -> bool {
+        self.browsers.wish.as_ref().is_some_and(|wish| wish.view.kind == WishKind::NewLogin)
+    }
+
+    /// The user closed the generator's window.
+    pub fn close_generator(&mut self) {
+        self.browsers.wish.take_if(|wish| wish.view.kind == WishKind::NewLogin);
+    }
+
+    /// Saves the login that the user made for a website, and tells the browser. Without a website,
+    /// it needs a title.
     pub fn make_login(
         &mut self,
         number: u32,
+        title: &str,
         username: String,
         password: Zeroizing<String>,
     ) -> Result<(), AppError> {
         let wish = self.take_wish(number, WishKind::NewLogin)?;
-        let saved = match &wish.page {
-            Some(page) if !password.is_empty() => self.save(&new_login(page, username, password)),
-            _ => Err(AppError::invalid("There is nothing to save.")),
+        let title = title.trim();
+        let draft = match &wish.page {
+            _ if password.is_empty() => Err("There is nothing to save."),
+            Some(page) => Ok(new_login(page, username, password)),
+            None if title.is_empty() => Err("Type a name first."),
+            None => Ok(login(title.into(), Vec::new(), username, password)),
         };
-        match saved {
+        match draft.map_err(AppError::invalid).and_then(|draft| self.save(&draft)) {
             Ok(saved) => {
-                let Wish { connection, url, .. } = wish;
-                self.browsers.tell(connection, Event::Made { url, login: saved.id });
+                let Wish { connection, url, page, .. } = wish;
+                if page.is_some() {
+                    self.browsers.tell(connection, Event::Made { url, login: saved.id });
+                }
                 Ok(())
             }
             Err(error) => {
@@ -322,13 +339,17 @@ fn key_in(width: usize, points: &str) -> Option<Zeroizing<String>> {
 }
 
 pub(crate) fn new_login(page: &Site, username: String, password: Zeroizing<String>) -> Draft {
+    login(page.name(), vec![page.address()], username, password)
+}
+
+fn login(title: String, urls: Vec<String>, username: String, password: Zeroizing<String>) -> Draft {
     Draft {
         id: None,
         revision: 0,
         item_type: "login".into(),
-        title: page.name(),
+        title,
         username,
-        urls: vec![page.address()],
+        urls,
         fields: vec![DraftField { name: "password".into(), value: password, concealed: true }],
         notes: Zeroizing::default(),
         favourite: false,

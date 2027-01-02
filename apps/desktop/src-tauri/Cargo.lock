@@ -5108,6 +5108,7 @@ name = "yaksha-desktop"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "open",
  "serde",
  "serde_json",
  "tauri",

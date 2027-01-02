@@ -6,7 +6,15 @@ export type GeneratorOptions = { "mode": "characters", length: number, groups: A
 /**
  * More characters to use.
  */
-own: string, never: string, } | { "mode": "words", 
+own: string, never: string, 
+/**
+ * Leaves out characters that look like another one.
+ */
+look: boolean, 
+/**
+ * Uses every chosen group at least once.
+ */
+every: boolean, } | { "mode": "words", 
 /**
  * Random ones. Own words come on top.
  */

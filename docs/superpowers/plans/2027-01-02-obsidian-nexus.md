@@ -22,12 +22,16 @@ shown before the person asks.
 
 ## Part 2: the generator and its window
 
-- [ ] `crates/yaksha-app`: groups of characters that can be combined (upper, lower, digits, symbols,
-      Latin, logograms, punctuation, quotes, slashes, mathematical, braces, Greek, currency, space),
-      `look` (leave out look-alikes), `every` (each chosen group at least once), `never`, own
-      characters, hexadecimal; length 4 to 128.
-- [ ] `src/vault/Generator.tsx`: the new page, and a section "Password generator" in Settings.
-- [ ] `src/locked/QuickGenerator.tsx` and its window: cleared after 10 seconds, no copying, Save and
-      fill through the existing `make_login`, the master password first when locked.
-- [ ] Window tests: the ten seconds, the locked start, a page without a login field, and that the
+- [x] `crates/yaksha-app/src/generator.rs`: types of characters that can be combined (upper, lower,
+      digits, symbols, signs, punctuation, quotes, dashes and slashes, maths, brackets, extended ASCII,
+      Greek, currency, space), `look` (leave out look-alikes), `every` (each chosen type at least once,
+      drawn evenly from all passwords that fit), length 4 to 128.
+- [x] `src/vault/Generator.tsx`, `src/Amount.tsx`: the new page, and a section "Password generator" in
+      Settings.
+- [x] `src/locked/QuickGenerator.tsx`, `window.rs`, `wishes.rs`: the window of its own. Cleared after 10
+      seconds, no copying, Save and fill through the existing `make_login`, the master password first
+      when locked.
+- [x] `engine.rs`: on Linux, the web engine uses the system's memory functions, which wipe what is given
+      back. Proved by `memory.test.mjs`.
+- [x] `e2e/quick.test.mjs`: the ten seconds, the locked start, a page without a login field, and that the
       clipboard is never touched.

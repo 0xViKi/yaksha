@@ -4,12 +4,14 @@ use std::env;
 use std::sync::{Mutex, PoisonError};
 
 use tauri::{
-    App, LogicalSize, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
+    App, AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder, Wry,
 };
 use yaksha_app::{Preferences, WindowSize};
 
 pub const LABEL: &str = "main";
+/// The generator's own window, for a browser.
+pub const GENERATOR: &str = "generator";
 
 /// The smallest and largest box the page may ask for, in logical pixels.
 const SMALLEST_BOX: (f64, f64) = (280.0, 200.0);
@@ -36,9 +38,68 @@ fn framed(preferences: &Preferences) -> bool {
 }
 
 pub fn build(tauri: &App, preferences: &Preferences) -> tauri::Result<Shape> {
+    window(tauri, LABEL, "Yaksha", preferences)?;
+    let see_through = !framed(preferences);
+    Ok(Shape { see_through, grown: Mutex::new(false) })
+}
+
+/// Opens the generator's window, or brings it to the front.
+pub fn open_generator(handle: &AppHandle, preferences: &Preferences) -> tauri::Result<()> {
+    let window = if let Some(window) = handle.get_webview_window(GENERATOR) {
+        if !window.is_visible()? {
+            start_page_again(&window);
+        }
+        window
+    } else {
+        window(handle, GENERATOR, "Yaksha generator", preferences)?
+    };
+    window.unminimize()?;
+    window.show()?;
+    window.set_focus()
+}
+
+/// Whether the generator's window is only hidden when it closes. On Linux, Tauri can't make a
+/// second private window with the same name that finds its page.
+fn is_kept() -> bool {
+    cfg!(target_os = "linux") && !driven()
+}
+
+/// Ends the page that showed the password, and its window.
+pub fn close_generator(handle: &AppHandle) {
+    let Some(window) = handle.get_webview_window(GENERATOR) else { return };
+    if !is_kept() {
+        let _ = window.destroy();
+    } else if window.is_visible().unwrap_or(true) {
+        let _ = window.hide();
+        #[cfg(target_os = "linux")]
+        let _ = window.with_webview(|webview| {
+            webkit2gtk::WebViewExt::terminate_web_process(&webview.inner());
+        });
+    }
+}
+
+/// A hidden window would keep Yaksha running after the last one that shows is closed.
+pub fn end_generator(handle: &AppHandle) {
+    if let Some(window) = handle.get_webview_window(GENERATOR) {
+        let _ = window.destroy();
+    }
+}
+
+fn window<M: Manager<Wry>>(
+    manager: &M,
+    label: &str,
+    title: &str,
+    preferences: &Preferences,
+) -> tauri::Result<WebviewWindow> {
     let framed = framed(preferences);
-    WebviewWindowBuilder::new(tauri, LABEL, WebviewUrl::default())
-        .title("Yaksha")
+    let mut builder = WebviewWindowBuilder::new(manager, label, WebviewUrl::default());
+    if label == GENERATOR && is_kept() {
+        // Tauri offers the page once for each of these folders, and the main window has the first.
+        // A private window writes nothing into it.
+        builder = builder.data_directory(manager.path().app_cache_dir()?.join(label));
+    }
+    builder
+        .title(title)
         .inner_size(480.0, 640.0)
         .center()
         .transparent(!framed)
@@ -53,8 +114,7 @@ pub fn build(tauri: &App, preferences: &Preferences) -> tauri::Result<Shape> {
             matches!(url.host_str(), Some("localhost" | "tauri.localhost"))
                 && (url.scheme() == "tauri" || url.port().is_none() || cfg!(debug_assertions))
         })
-        .build()?;
-    Ok(Shape { see_through: !framed, grown: Mutex::new(false) })
+        .build()
 }
 
 /// Whether an end-to-end test drives this window. Never in a release build.
@@ -91,7 +151,10 @@ impl Shape {
         boxed: Option<(f64, f64)>,
         solid: bool,
     ) -> tauri::Result<()> {
-        let mut grown = self.grown.lock().unwrap_or_else(PoisonError::into_inner);
+        // The generator's window is always a box, and leaves the size of the other one alone.
+        let mut own = false;
+        let mut shared = self.grown.lock().unwrap_or_else(PoisonError::into_inner);
+        let grown = if window.label() == GENERATOR { &mut own } else { &mut *shared };
         if *grown && boxed.is_some() {
             remember(window, app);
         }
@@ -102,7 +165,7 @@ impl Shape {
         if window.is_decorated()? != framed {
             window.set_decorations(framed)?;
         }
-        let was_grown = std::mem::replace(&mut *grown, boxed.is_none());
+        let was_grown = std::mem::replace(grown, boxed.is_none());
         match boxed {
             Some((width, height)) => {
                 if window.is_maximized()? {

@@ -145,8 +145,8 @@ pub fn lock(handle: AppHandle) {
 
 /// The page asks for this once the vault is open, to forget the password that was typed in it.
 #[tauri::command(async)]
-pub fn start_page_again(window: WebviewWindow) {
-    crate::window::start_page_again(&window);
+pub fn start_page_again(handle: AppHandle) {
+    crate::start_pages_again(&handle);
 }
 
 #[tauri::command(async)]
@@ -235,10 +235,11 @@ pub fn make_login(
     handle: AppHandle,
     yaksha: State<'_, Yaksha>,
     number: u32,
+    title: String,
     username: String,
     password: Text,
 ) -> Result<()> {
-    let done = yaksha.app().make_login(number, username, password);
+    let done = yaksha.app().make_login(number, &title, username, password);
     browsers::saved(&handle);
     done
 }
@@ -442,8 +443,18 @@ pub fn open_website(
     let item = yaksha.app().item(&id, None)?;
     let url = item.urls.get(index).and_then(|url| web_address(url));
     let refused = || AppError::new(Code::Invalid, "This isn't a web address.");
-    let opened = handle.opener().open_url(url.ok_or_else(refused)?, None::<&str>);
-    opened.map_err(|_| AppError::new(Code::Other, "Yaksha couldn't open your browser."))
+    open(&handle, &url.ok_or_else(refused)?)
+        .map_err(|()| AppError::new(Code::Other, "Yaksha couldn't open your browser."))
+}
+
+fn open(handle: &AppHandle, what: &str) -> std::result::Result<(), ()> {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = handle;
+        crate::engine::open(what).map_err(|_| ())
+    }
+    #[cfg(not(target_os = "linux"))]
+    handle.opener().open_path(what, None::<&str>).map_err(|_| ())
 }
 
 fn web_address(text: &str) -> Option<String> {
@@ -466,7 +477,10 @@ pub fn show_vault(handle: AppHandle, yaksha: State<'_, Yaksha>) -> Result<()> {
 #[tauri::command(async)]
 pub fn show_place(handle: AppHandle, yaksha: State<'_, Yaksha>, index: usize) -> Result<()> {
     let folder = yaksha.app().place_folder(index)?;
-    handle.opener().open_path(folder.to_string_lossy(), None::<&str>).map_err(|_| no_file_manager())
+    if !folder.is_dir() {
+        return Err(no_file_manager());
+    }
+    open(&handle, &folder.to_string_lossy()).map_err(|()| no_file_manager())
 }
 
 fn no_file_manager() -> AppError {

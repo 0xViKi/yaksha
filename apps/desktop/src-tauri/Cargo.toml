@@ -31,6 +31,7 @@ zeroize = "1.9"
 zeroizing-alloc = "0.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+open = "5.4"
 # The version that Tauri uses.
 webkit2gtk = { version = "3", features = ["v2_38"] }
 

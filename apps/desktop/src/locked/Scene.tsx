@@ -6,17 +6,19 @@ import { Panel } from "../ui";
 
 /** The space around the box for its shadow, on all sides together. In rem, like the widths. */
 const AROUND = 3;
-const WIDTH = { small: 24, wide: 41 };
+const WIDTH = { small: 24, quick: 29, wide: 41 };
 /** The lines above and below, in pixels. */
 const EDGE = 2;
 
 /** One glass box on the user's desktop. Used whenever the vault is not open. */
 export function Scene(
-  { title, icon, guardian, opening, failed, steps, children }: {
+  { title, icon, guardian, quick, opening, failed, steps, children }: {
     title: string;
     icon?: ReactNode;
     /** The large guardian over a narrow box, for the lock screen. */
     guardian?: boolean;
+    /** The box of the generator's own window. */
+    quick?: boolean;
     opening?: boolean;
     failed?: boolean;
     steps?: ReactNode;
@@ -26,7 +28,7 @@ export function Scene(
   const content = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<[number, number]>();
   const [hiding, setHiding] = useState(false);
-  const width = guardian ? WIDTH.small : WIDTH.wide;
+  const width = guardian ? WIDTH.small : quick ? WIDTH.quick : WIDTH.wide;
   useLayoutEffect(() => {
     const element = content.current;
     if (!element) return;
@@ -45,9 +47,9 @@ export function Scene(
     setHiding([...content.current?.querySelectorAll<HTMLInputElement>("input[type=password]") ?? []].some((input) => input.value)));
   return (
     <div className="scene">
-      <Panel as="main" className={`box ${guardian ? "narrow" : ""} ${failed ? "failed" : ""} ${opening ? "leaving" : ""}`}>
+      <Panel as="main" className={`box ${guardian ? "narrow" : quick ? "quick-box" : ""} ${failed ? "failed" : ""} ${opening ? "leaving" : ""}`}>
         <div ref={content} className={`box-content ${hiding && !opening ? "hiding" : ""}`} onInput={watch} onClick={watch}>
-          <div className="box-bar" data-tauri-drag-region="deep">{!guardian && <><Mark size={44} /><Wordmark /></>}<span /><CloseButton /></div>
+          <div className="box-bar" data-tauri-drag-region="deep">{!guardian && <><Mark size={44} /><Wordmark /></>}<span /><CloseButton name={quick ? "Close" : undefined} /></div>
           {guardian && <div className="brand" data-tauri-drag-region="deep"><Mark size={148} open={opening} /><Wordmark /></div>}
           {steps}
           <h1>{icon}{title}</h1>

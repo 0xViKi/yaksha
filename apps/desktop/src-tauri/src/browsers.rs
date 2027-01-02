@@ -18,7 +18,7 @@ use yaksha_browser::{
 };
 use zeroize::Zeroizing;
 
-use crate::{Yaksha, unix_time};
+use crate::{Yaksha, unix_time, window};
 
 /// Each browser profile has one. More would be a mistake or an attack.
 const MOST_CONNECTIONS: usize = 32;
@@ -163,6 +163,13 @@ fn carry_out(handle: &AppHandle, id: u32, outcome: Outcome) -> Answer {
             crate::show(handle);
             reply
         }
+        Outcome::Generator(reply) => {
+            let preferences = handle.state::<Yaksha>().app().preferences().clone();
+            if window::open_generator(handle, &preferences).is_err() {
+                return Answer::error(id, Refusal::Failed, "Yaksha couldn't open its generator.");
+            }
+            reply
+        }
         Outcome::Lock => {
             crate::lock(handle, LockReason::User);
             Reply::Done {}
@@ -195,10 +202,11 @@ pub fn saved(handle: &AppHandle) {
 /// Tells the browsers and the page what changed.
 pub fn tell(handle: &AppHandle) {
     let (yaksha, browsers) = (handle.state::<Yaksha>(), handle.state::<Browsers>());
-    let (news, shown) = {
+    let (generator, news, shown) = {
         let mut app = yaksha.app();
         let news = app.browser_news(unix_time());
         (
+            app.generator_wanted(),
             news,
             serde_json::to_string(&(
                 app.status().pairing,
@@ -207,6 +215,9 @@ pub fn tell(handle: &AppHandle) {
             )),
         )
     };
+    if !generator {
+        window::close_generator(handle);
+    }
     for (connection, event) in news {
         let senders = browsers.senders();
         if let Some(sender) = senders.get(&connection) {
