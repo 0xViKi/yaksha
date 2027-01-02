@@ -12,7 +12,9 @@ No password manager can protect an unlocked vault on a computer controlled by an
 
 - While the vault is open, a program running as the same user can read the screen, the clipboard and the app's memory.
 - Some clipboard managers keep copied text even after Yaksha clears it.
-- Typed passwords and shown secrets can stay in the memory of the web view after locking, until it reuses that memory.
+- On Linux, unlocking and locking each give the page a new process, so what was typed or shown in the old one is gone. On Windows and macOS it can stay in the memory of the web view until that memory is used again. On every system that is also true for a password typed while the vault is open, for example to change it, until the vault locks.
+- An open vault keeps its keys in memory, never the master password. Whoever can read the app's memory while the vault is open can read the vault.
+- "Until the screen sleeps or locks" needs the system to say that the screen is off. On Linux with Nvidia's own driver and Wayland it may not say so. Then only sleep and the screen lock count.
 - A login can also hold the key for its one-time codes. Anyone who opens that vault then has both. Keep those keys in another app if you want them apart.
 - Closing the window keeps Yaksha running with the vault open, until the usual timer, sleep or screen lock. Settings can lock it or end Yaksha instead.
 - Browsers can reach Yaksha only after you turn them on in Settings. A browser that you allowed gets the login for any address it names while the vault is open, so a taken-over browser can ask for many, one at a time. More than 20 different addresses in a minute end its permission.

@@ -48,8 +48,8 @@ export function Scene(
       {ring && <i key={String(opening)} className="ring" aria-hidden />}
       <Panel as="main" className={`box ${guardian ? "narrow" : ""} ${failed ? "failed" : ""} ${opening ? "leaving" : ""}`}>
         <div ref={content} className={`box-content ${hiding && !opening ? "hiding" : ""}`} onInput={watch} onClick={watch}>
-          <div className="box-bar" data-tauri-drag-region>{!guardian && <><Mark size={44} /><Wordmark /></>}<span data-tauri-drag-region /><CloseButton /></div>
-          {guardian && <div className="brand" data-tauri-drag-region><Mark size={148} open={opening} /><Wordmark /></div>}
+          <div className="box-bar" data-tauri-drag-region="deep">{!guardian && <><Mark size={44} /><Wordmark /></>}<span /><CloseButton /></div>
+          {guardian && <div className="brand" data-tauri-drag-region="deep"><Mark size={148} open={opening} /><Wordmark /></div>}
           {steps}
           <h1>{icon}{title}</h1>
           {children}

@@ -72,10 +72,10 @@ export function Settings(
 function Locking({ status: { preferences }, update }: Props) {
   return (
     <>
-      <Select label="Lock when nobody uses the vault for" value={preferences.lock_after ?? 0}
-        options={[...times([30, 60, 120, 300, 600, 900, 1800, 3600]), [0, "Never"]]}
+      <Select label="Keep the vault open" value={preferences.lock_after ?? 0}
+        options={[[0, "Until the screen sleeps or locks"], ...times([30, 60, 120, 300, 600, 900, 1800, 3600]).map(([seconds, time]): [number, string] => [seconds, `Until nobody uses it for ${time}`])]}
         onChange={(seconds) => update({ lock_after: seconds || null })} />
-      {preferences.lock_after === null && <Message>Anyone who uses this computer while you are away can read your vault.</Message>}
+      {preferences.lock_after === null && <Message>Until then, anyone who uses this computer while you are away can read your vault. Check that your screen turns off by itself.</Message>}
       <Check label="Lock when the window is minimised" checked={preferences.lock_on_minimise}
         onChange={(lock_on_minimise) => update({ lock_on_minimise })} />
       <Check label="Keep running when the window closes" checked={preferences.keep_running}

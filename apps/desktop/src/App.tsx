@@ -79,7 +79,7 @@ function KeepsRunning({ lockAfter, open }: { lockAfter: number | null; open: boo
     <Dialog title="Yaksha keeps running" onClose={() => setAsked(false)}>
       <p>
         Without its window, Yaksha stays in the tray, near the clock. Open it from there, or start it again.
-        {open && ` Your vault stays open${lockAfter ? ` until nobody has used it for ${duration(lockAfter)}` : ""}, and locks when the computer sleeps or its screen locks.`}
+        {open && ` Your vault stays open${lockAfter ? ` until nobody has used it for ${duration(lockAfter)}` : " until the screen sleeps"}, and locks when the computer sleeps or its screen locks.`}
       </p>
       <p className="muted">You can change this in Settings, under Locking.</p>
       <footer>

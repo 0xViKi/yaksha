@@ -29,7 +29,7 @@ export function Rail(
   },
 ) {
   return (
-    <Panel as="nav" className="rail" aria-label="Vault">
+    <Panel as="nav" className="rail" aria-label="Vault" data-tauri-drag-region="deep">
       <Mark size={46} />
       <ul>
         {(Object.keys(STOPS) as Stop[]).filter((stop) => home || stop !== "home").map((stop) => {

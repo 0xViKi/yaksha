@@ -47,6 +47,26 @@ test("the window and the vault layouts", async (t) => {
     await app.resize(1280, 820);
   });
 
+  await step("the window moves by its bar and by the logo, and not by its buttons", async () => {
+    const stop = await app.manageWindows();
+    const moved = async (point) => (await app.drag(point, [60, 40])).map((by) => by > 20);
+    const middle = (css) => app.driver.executeScript("const at = document.querySelector(arguments[0]).getBoundingClientRect(); return [at.x + at.width / 2, at.y + at.height / 2]", css);
+    await app.settled();
+    // Between the search field and the next button.
+    const gap = await app.driver.executeScript("const at = document.querySelector('.ask').getBoundingClientRect(); return [at.right + 6, at.y + at.height / 2]");
+    assert.deepEqual(await moved(gap), [true, true], "by the bar");
+    assert.deepEqual(await moved(await middle(".rail svg")), [true, true], "by the logo in the side bar");
+    assert.deepEqual(await moved(await middle(".ask")), [false, false], "by the search field");
+    await app.driver.executeScript("document.querySelector('dialog[open]')?.close()");
+    await app.press("Lock now");
+    await app.see("Vault locked");
+    await app.wait(async () => (await app.size())[0] < 500, 5000, "it did not shrink");
+    assert.deepEqual(await moved(await middle(".brand svg")), [true, true], "by the logo on the lock screen");
+    stop();
+    await app.unlock();
+    await app.settled();
+  });
+
   await step("the guardian closes its eyes while a hidden password is typed", async () => {
     await app.press("Lock now");
     await app.see("Vault locked");

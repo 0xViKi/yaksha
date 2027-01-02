@@ -227,7 +227,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
   const create = () => show({ kind: "edit", id: null });
   return (
     <ItemActions value={actions}>
-      <div className={`vault ${arriving ? "arriving" : ""}`}>
+      <div className={`vault ${arriving ? "arriving" : ""}`} data-tauri-drag-region>
         {arriving && <i className="ring" aria-hidden />}
         <Rail current={here} home={layout === "hub"} placesOpen={places} go={go} alarm={!!status.backup.problem} />
         <Bar item={openItem} ask={() => setOverlay("commands")} create={create} lock={lock}

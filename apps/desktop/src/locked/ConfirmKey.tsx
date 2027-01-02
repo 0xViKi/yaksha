@@ -47,7 +47,9 @@ export function ConfirmKey({ refresh }: { refresh: () => Promise<void> }) {
   const { run, busy, errorMessage } = useAction();
   const toast = useToast();
   useEffect(() => void run(async () => setPending(await call("pending_key"))), [run]);
-  if (ready) return <Ready status={ready} done={refresh} />;
+  // A new page, whose memory never held the password or the key.
+  const open = () => call("start_page_again");
+  if (ready) return <Ready status={ready} done={open} />;
   if (!pending) return <Scene title="Your recovery key">{errorMessage}</Scene>;
 
   const text = TEXT[pending.purpose];
@@ -65,7 +67,7 @@ export function ConfirmKey({ refresh }: { refresh: () => Promise<void> }) {
     return (
       <TypeKey steps={steps} back={() => setTyping(false)} done={async () => {
         if (pending.purpose === "create") setReady(await call("status"));
-        else await refresh();
+        else await open();
       }} />
     );
   }
@@ -115,7 +117,7 @@ function Sheet({ pending }: { pending: PendingKey }) {
   );
 }
 
-function TypeKey({ steps, back, done }: { steps: ReactNode; back: () => void; done: () => Promise<void> }) {
+function TypeKey({ steps, back, done }: { steps: ReactNode; back: () => void; done: () => Promise<unknown> }) {
   const [typed, setTyped] = useState("");
   const [check, setCheck] = useState<KeyCheck>({ groups: [], complete: false });
   const { run, busy, errorMessage } = useAction();
@@ -165,7 +167,7 @@ function TypeKey({ steps, back, done }: { steps: ReactNode; back: () => void; do
 }
 
 /** The vault is open already. This only says where everything is. */
-function Ready({ status, done }: { status: Status; done: () => Promise<void> }) {
+function Ready({ status, done }: { status: Status; done: () => Promise<unknown> }) {
   const vault = status.vaults[status.current];
   const { backup } = status;
   return (

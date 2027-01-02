@@ -20,7 +20,7 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
     await app.unlock();
     await app.press("Settings");
     await app.press("Locking");
-    await app.choose("Lock when nobody uses the vault for", "30 s");
+    await app.choose("Keep the vault open", "Until nobody uses it for 30 s");
     await app.wait(async () => {
       const alert = await app.driver.findElements(By.css(".lock-control [role=alert]"));
       return alert[0] && (await alert[0].getAttribute("textContent")).includes("The vault locks soon.");
@@ -49,7 +49,9 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
       const button = await app.driver.findElement(By.xpath("//button[normalize-space(.)='Unlock']"));
       if (!(await button.isEnabled())) break;
       await button.click();
-      await app.wait(async () => (await app.driver.findElements(By.css("[role=alert]"))).length, 20_000);
+      // The field is emptied once the guess was judged. The message can still be from the guess before.
+      await app.wait(async () => !(await (await app.input("Master password")).getAttribute("value")), 20_000, "no answer to the guess");
+      await app.find(By.css("[role=alert]"));
     }
     await app.see("Too many wrong tries.");
   });

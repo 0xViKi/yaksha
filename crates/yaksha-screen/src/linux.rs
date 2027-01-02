@@ -1,9 +1,14 @@
-//! Linux desktops announce sleep and screen locks on D-Bus.
+//! Linux desktops announce sleep and screen locks on D-Bus. The kernel and the X server know
+//! whether the monitors are on.
 
+use std::fs;
+use std::path::Path;
 use std::sync::Arc;
 use std::thread;
 
 use futures_util::StreamExt;
+use x11rb::protocol::dpms::{ConnectionExt, DPMSMode};
+use x11rb::rust_connection::RustConnection;
 use zbus::{
     Connection, MatchRule, MessageStream, OwnedFd, OwnedObjectPath, Proxy, Result, block_on,
 };
@@ -28,6 +33,46 @@ pub(crate) fn watch<F: Fn(Event) + Send + Sync + 'static>(on_event: &Arc<F>) {
         let handler = Arc::clone(on_event);
         thread::spawn(move || block_on(watch_screen_saver(name, &*handler)));
     }
+}
+
+/// Two sources, because Nvidia's driver does not tell the kernel, and only X11 has an X server.
+pub(crate) struct Monitors {
+    x11: Option<RustConnection>,
+}
+
+impl Monitors {
+    pub(crate) fn new() -> Self {
+        Self { x11: x11rb::connect(None).ok().map(|(connection, _)| connection) }
+    }
+
+    /// False if nothing says so.
+    pub(crate) fn are_off(&self) -> bool {
+        kernel_says_off(Path::new("/sys/class/drm"))
+            || self.x11.as_ref().and_then(x11_says_off).unwrap_or(false)
+    }
+}
+
+/// Whether there are monitors, and all of them are off.
+fn kernel_says_off(outputs: &Path) -> bool {
+    let Ok(outputs) = fs::read_dir(outputs) else { return false };
+    let mut off = false;
+    for output in outputs.flatten() {
+        let says = |file| fs::read_to_string(output.path().join(file)).unwrap_or_default();
+        if says("status").trim() != "connected" {
+            continue;
+        }
+        // An output that was never in use is off too, but then another one is on.
+        match says("dpms").trim() {
+            "Off" | "Standby" | "Suspend" => off = true,
+            _ => return false,
+        }
+    }
+    off
+}
+
+fn x11_says_off(connection: &RustConnection) -> Option<bool> {
+    let info = connection.dpms_info().ok()?.reply().ok()?;
+    Some(info.state && info.power_level != DPMSMode::ON)
 }
 
 async fn login_manager(connection: &Connection) -> Result<Proxy<'static>> {
@@ -89,4 +134,29 @@ async fn watch_screen_saver(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_screen_is_off_only_when_every_monitor_is() {
+        let outputs = tempfile::tempdir().unwrap();
+        let plug = |name: &str, status: &str, dpms: &str| {
+            let output = outputs.path().join(name);
+            fs::create_dir_all(&output).unwrap();
+            fs::write(output.join("status"), format!("{status}\n")).unwrap();
+            fs::write(output.join("dpms"), format!("{dpms}\n")).unwrap();
+        };
+        assert!(!kernel_says_off(&outputs.path().join("missing")));
+        fs::create_dir(outputs.path().join("card0")).unwrap();
+        plug("card0-HDMI-A-1", "disconnected", "Off");
+        assert!(!kernel_says_off(outputs.path()), "no monitor");
+        plug("card0-eDP-1", "connected", "On");
+        plug("card0-DP-1", "connected", "Off");
+        assert!(!kernel_says_off(outputs.path()), "one of two is on");
+        plug("card0-eDP-1", "connected", "Off");
+        assert!(kernel_says_off(outputs.path()));
+    }
 }

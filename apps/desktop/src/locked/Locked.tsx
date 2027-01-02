@@ -17,11 +17,12 @@ const REASONS: Record<LockReason, string | null> = {
   idle: "Locked because nobody used it for a while.",
   sleep: "Locked because the computer went to sleep.",
   screen_locked: "Locked with the computer's screen.",
+  screen_off: "Locked because the screen went to sleep.",
   minimised: "Locked because the window was minimised.",
 };
 
 /** Milliseconds that the guardian needs to open up. */
-const UNLOCK_TIME = 700;
+const UNLOCK_TIME = 450;
 const lessMotion = () =>
   document.documentElement.classList.contains("still") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -66,7 +67,8 @@ export function Locked(
         }
         setOpening(true);
         await new Promise((done) => setTimeout(done, lessMotion() ? 0 : UNLOCK_TIME));
-        await refresh();
+        // The open vault gets a new page, whose memory never held the password.
+        await call("start_page_again");
       })}>
         {status.vaults.length > 1 && (
           <Select label="Vault" value={status.current} options={status.vaults.map((vault, i) => [i, vault.name])}

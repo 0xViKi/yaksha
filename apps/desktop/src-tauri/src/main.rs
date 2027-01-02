@@ -5,9 +5,12 @@
 mod browsers;
 mod clipboard;
 mod commands;
+#[cfg(target_os = "linux")]
+mod drawing;
 mod tray;
 mod window;
 
+use std::alloc::System;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, UNIX_EPOCH};
@@ -17,11 +20,17 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use yaksha_app::{App, AppError, Closing, Dirs, LockReason, Looked, Screen};
 use yaksha_screen::Event;
 use zeroize::Zeroizing;
+use zeroizing_alloc::ZeroAlloc;
 
 use browsers::Browsers;
 use clipboard::Clipboard;
 use tray::Tray;
 use window::{LABEL as WINDOW, Shape};
+
+/// Wipes all memory of the Rust side as it is given back. What the page sends passes through
+/// buffers of Tauri and serde, which don't wipe them.
+#[global_allocator]
+static WIPED: ZeroAlloc<System> = ZeroAlloc(System);
 
 pub struct Yaksha {
     app: Mutex<App>,
@@ -67,7 +76,7 @@ fn after_lock(handle: &AppHandle) {
     handle.state::<Tray>().show(false);
     browsers::tell(handle);
     if let Some(window) = handle.get_webview_window(WINDOW) {
-        let _ = window.reload();
+        window::start_page_again(&window);
     }
 }
 
@@ -188,12 +197,15 @@ fn set_up(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     tauri.manage(window::build(tauri, &preferences)?);
 
     let handle = tauri.handle().clone();
-    yaksha_screen::watch(move |event| {
-        let reason = match event {
-            Event::Sleep => LockReason::Sleep,
-            Event::ScreenLocked => LockReason::ScreenLocked,
-        };
-        lock(&handle, reason);
+    yaksha_screen::watch(move |event| match event {
+        Event::Sleep => lock(&handle, LockReason::Sleep),
+        Event::ScreenLocked => lock(&handle, LockReason::ScreenLocked),
+        Event::ScreenOff => {
+            let locked = handle.state::<Yaksha>().app().screen_off();
+            if locked {
+                after_lock(&handle);
+            }
+        }
     });
     if let Err(error) = browsers::refresh(tauri.handle()) {
         eprintln!("{error}");
@@ -211,6 +223,9 @@ fn set_up(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn main() {
+    // Before anything else, because it may start the program again.
+    #[cfg(target_os = "linux")]
+    drawing::choose();
     let app = tauri::Builder::default()
         // First, so that a second start only brings the first window back.
         .plugin(
@@ -285,6 +300,7 @@ fn main() {
             commands::snapshot_changes,
             commands::snapshot_items,
             commands::snapshots,
+            commands::start_page_again,
             commands::start_setup,
             commands::status,
             commands::strength,

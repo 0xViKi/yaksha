@@ -41,6 +41,7 @@ yaksha-browser = { path = "crates/yaksha-browser" }
 yaksha-crypto = { path = "crates/yaksha-crypto" }
 yaksha-history = { path = "crates/yaksha-history" }
 yaksha-vault = { path = "crates/yaksha-vault" }
+x11rb = { version = "0.13", default-features = false, features = ["dpms"] }
 zbus = "6"
 zeroize = { version = "1.9", features = ["serde"] }
 zxcvbn = { version = "3.1", default-features = false }

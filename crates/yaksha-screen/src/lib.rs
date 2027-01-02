@@ -1,13 +1,14 @@
-//! Tells the app when the computer goes to sleep or its screen locks.
+//! Tells the app when the computer or its screen goes to sleep, or the screen locks.
 //!
-//! This is the only Yaksha crate with unsafe code, for two calls into Windows and macOS.
+//! This is the only Yaksha crate with unsafe code, for a few calls into Windows and macOS.
 
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 #[cfg(target_os = "linux")]
-mod linux;
+#[path = "linux.rs"]
+mod system;
 #[cfg(target_os = "macos")]
 #[path = "macos.rs"]
 mod system;
@@ -19,11 +20,16 @@ mod system;
 pub enum Event {
     Sleep,
     ScreenLocked,
+    /// Every monitor went dark to save power.
+    ScreenOff,
 }
 
 const EVERY: Duration = Duration::from_secs(1);
 /// A pause this long between two checks means that the computer slept.
 const GAP: Duration = Duration::from_secs(10);
+/// Checks in a row that must find the screen off. It also goes dark for a moment when its
+/// resolution changes.
+const OFF_FOR: u32 = 2;
 
 /// Calls `on_event` from other threads for as long as the program runs.
 ///
@@ -32,11 +38,13 @@ const GAP: Duration = Duration::from_secs(10);
 pub fn watch(on_event: impl Fn(Event) + Send + Sync + 'static) {
     let on_event = Arc::new(on_event);
     #[cfg(target_os = "linux")]
-    linux::watch(&on_event);
+    system::watch(&on_event);
     thread::spawn(move || {
         let mut last = Moment::now();
         #[cfg(any(windows, target_os = "macos"))]
         let mut was_locked = system::screen_is_locked();
+        let monitors = system::Monitors::new();
+        let mut off_for = 0;
         loop {
             thread::sleep(EVERY);
             let now = Moment::now();
@@ -44,6 +52,10 @@ pub fn watch(on_event: impl Fn(Event) + Send + Sync + 'static) {
                 on_event(Event::Sleep);
             }
             last = now;
+            off_for = if monitors.are_off() { off_for + 1 } else { 0 };
+            if off_for == OFF_FOR {
+                on_event(Event::ScreenOff);
+            }
             #[cfg(any(windows, target_os = "macos"))]
             {
                 let locked = system::screen_is_locked();
@@ -97,5 +109,6 @@ mod tests {
     #[test]
     fn the_system_answers() {
         assert!(!system::screen_is_locked());
+        system::Monitors::new().are_off();
     }
 }
