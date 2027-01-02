@@ -8,7 +8,9 @@ use data_encoding::BASE64;
 use qrcode::QrCode;
 
 use common::{Home, PASSWORD, field, login};
-use yaksha_app::{App, Connection, LockReason, Outcome, Preferences, Query, View, WishKind};
+use yaksha_app::{
+    App, Attention, Connection, LockReason, Outcome, Preferences, Query, View, WishKind,
+};
 use yaksha_browser::{Ask, Event, Kinship, Login, Places, Refusal, Reply, State};
 
 const NOW: i64 = 1_800_000_000;
@@ -140,6 +142,7 @@ fn a_question_waits_for_the_vault_and_ends() {
     let browser = hello(&mut app, None);
     let code = connect(&mut app, browser, NOW).unwrap();
     assert!(app.status().pairing.is_none());
+    assert_eq!(app.tray().attention, Some(Attention::Browser), "the tray says so at once");
     assert!(app.allow_browser(&code, NOW).is_err());
     app.unlock(PASSWORD).unwrap();
     assert_eq!(app.status().pairing.unwrap().code, code);
@@ -152,6 +155,7 @@ fn a_question_waits_for_the_vault_and_ends() {
     assert!(app.allow_browser(&code, NOW + 300).is_err());
     assert!(refused(&mut app, NOW + 300));
     assert!(app.status().pairing.is_none());
+    assert_eq!(app.tray().attention, None);
 
     connect(&mut app, browser, NOW + 300).unwrap();
     app.refuse_browser(NOW + 310);
@@ -489,6 +493,7 @@ fn a_new_login_from_the_generator() {
     let url = Some("https://www.trains.example:8443".to_owned());
     let ask = Ask::Generate { url, username: " mara\u{202e}".into() };
     assert!(matches!(app.browser_ask(browser, ask, NOW), Outcome::Generator(_)));
+    assert_eq!(app.tray().attention, None, "its window is already open");
     let wish = app.status().wish.unwrap();
     assert_eq!(
         (wish.site.as_deref(), wish.username.as_str()),

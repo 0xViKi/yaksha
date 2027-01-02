@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use common::{Home, NEW_PASSWORD, PASSWORD, code, login, names, rows, titles};
 use yaksha_app::{
-    App, BackupKind, BackupSource, Change, Code, Found, HistoryNotice, LockReason, Notice, Now,
-    PlaceProblem, PlaceView, PlaceWarning, View,
+    App, Attention, BackupKind, BackupSource, Change, Code, Found, HistoryNotice, LockReason,
+    Notice, Now, PlaceProblem, PlaceView, PlaceWarning, View,
 };
 
 const DAY: i64 = 86_400;
@@ -211,6 +211,7 @@ fn a_place_that_is_behind_for_two_weeks_is_mentioned() {
     let app = _home.start();
     assert!(place(&app, 1).overdue);
     assert!(app.status().backup.problem.unwrap().contains("two weeks"));
+    assert_eq!(app.tray().attention, Some(Attention::Backups));
 }
 
 #[test]

@@ -12,9 +12,9 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use yaksha_app::{
     AppError, BackupSource, BackupView, Browse, BrowsersView, Changes, CheckView, Code, CodeView,
-    Draft, Generated, GeneratorOptions, Health, ItemView, KeyCheck, LockReason, PastItem,
-    PendingKey, Preferences, Query, Report, Saved, SetupPlaces, SheetRisk, SnapshotView, Status,
-    Strength, VersionView, What,
+    Destination, Draft, Generated, GeneratorOptions, Health, ItemView, KeyCheck, LockReason,
+    PastItem, PendingKey, Preferences, Query, Report, Saved, SetupPlaces, SheetRisk, SnapshotView,
+    Status, Strength, VersionView, What,
 };
 use zeroize::Zeroizing;
 
@@ -86,6 +86,7 @@ forward! {
     confirm_key(typed: Text) -> ();
     remove_moved_file() -> ();
     accept_older_file() -> ();
+    destination() -> Option<Destination>;
     change_password(current: Text, new: Text, may_be_known: bool) -> bool;
     set_history_limit(limit: Option<u32>) -> ();
     browse(query: Query) -> Browse;

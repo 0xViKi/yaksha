@@ -1,6 +1,6 @@
 // Closing the window keeps Yaksha running, and the tray and a second start bring it back.
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -28,19 +28,40 @@ test("closing the window", async (t) => {
     await app.see("Unlocked");
   });
 
-  await step("the tray menu opens and locks", async () => {
+  await step("the tray menu leads to pages of the open vault", async () => {
     await app.pressToHide("Close Yaksha");
     await app.wait(async () => !(await app.onScreen()), 5000, "the window is still there");
-    await app.chooseInTray("Lock now");
+    await app.chooseInTray("Password Generator");
+    await app.wait(() => app.onScreen(), 5000, "the window did not come back");
+    await app.find(By.xpath("//h1[.='Password generator']"));
+    await app.chooseInTray("Settings");
+    await app.find(By.css("nav[aria-label='Settings']"));
+    await app.chooseInTray("Quick Search");
+    await app.find(By.css("dialog.command-bar[open]"));
+    await app.keys(Key.ESCAPE);
+  });
+
+  await step("the tray menu locks and opens", async () => {
+    await app.pressToHide("Close Yaksha");
+    await app.wait(async () => !(await app.onScreen()), 5000, "the window is still there");
+    assert.deepEqual(await app.trayMenu(), ["Unlocked (off)", "Open Yaksha", "Lock Vault", "Quick Search", "Password Generator", "Settings", "Exit"]);
+    await app.chooseInTray("Lock Vault");
     await app.see("Vault locked");
-    await app.chooseInTray("Open Yaksha");
+    assert.deepEqual(await app.trayMenu(), ["Locked (off)", "Open Yaksha", "Unlock Vault", "Quick Search (off)", "Password Generator", "Settings", "Exit"]);
+    await app.chooseInTray("Unlock Vault");
     await app.wait(() => app.onScreen(), 5000, "the window did not come back");
     await app.wait(async () => (await app.size())[0] < 500, 5000, "it did not shrink");
     await app.picture("73-back-from-the-tray");
   });
 
-  await step("it can lock when the window closes", async () => {
+  await step("a page chosen while the vault is locked opens after it", async () => {
+    await app.chooseInTray("Password Generator");
+    await app.see("Vault locked");
     await app.unlock();
+    await app.find(By.xpath("//h1[.='Password generator']"));
+  });
+
+  await step("it can lock when the window closes", async () => {
     await app.settings("Security");
     await (await app.input("Lock when the window closes")).click();
     await app.accessible("74-settings-closing");
@@ -63,6 +84,27 @@ test("closing the window", async (t) => {
   });
 });
 
+test("the tray warns about an older vault file", async (t) => {
+  const app = await start(t);
+  await app.createVault();
+  const folder = join(app.home, "data/io.github.0xviki.yaksha/data/vaults");
+  const file = join(folder, (await readdir(folder)).find((name) => name.endsWith(".yaksha")));
+  await copyFile(file, join(app.home, "old"));
+  await app.press("New item");
+  await app.fill("Name", "Library");
+  await app.press("Save");
+  await app.see("Library");
+  await app.chooseInTray("Lock Vault");
+  await app.see("Vault locked");
+  await copyFile(join(app.home, "old"), file);
+  await app.unlock();
+  await app.see("This vault file is older than expected");
+  const says = (text) => app.wait(async () => (await app.trayMenu())[0] === text, 5000, `the tray does not say: ${text}`);
+  await says("Unlocked. The vault file is older than expected");
+  await app.press("Use it anyway");
+  await says("Unlocked (off)");
+});
+
 test("a computer without the tray library", async (t) => {
   // Broken files are found before the real ones.
   const app = await start(t, async (home) => {
@@ -74,7 +116,7 @@ test("a computer without the tray library", async (t) => {
     return { LD_LIBRARY_PATH: folder };
   });
   await app.createVault();
-  await assert.rejects(app.chooseInTray("Quit"), "there is a tray after all");
+  await assert.rejects(app.chooseInTray("Exit"), "there is a tray after all");
   await app.press("Close Yaksha");
   await app.pressToHide("Close the window");
   await app.wait(async () => !(await app.onScreen()), 5000, "the window is still there");

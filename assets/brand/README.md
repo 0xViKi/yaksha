@@ -24,7 +24,8 @@ In the app, always add a padlock icon and the word Locked or Unlocked.
 
 - `logo/`: mark, wordmark and full logos for dark, light and one-colour use.
 - `desktop/`: app icons under the file names Tauri uses, with `icon.ico` and `icon.icns`.
-- `tray/`: locked and unlocked tray icons. The `macTemplate` files are for the macOS menu bar.
+- `tray/`: the guardian in the colours of Obsidian Nexus, drawn by `tray/source/make.py`. `dark/` and `light/` are for
+  Windows taskbars, `tile/` is for Linux panels, and `macTemplate/` is for the macOS menu bar.
 - `extension/`: locked and unlocked browser toolbar icons.
 - `web/`: favicon, home screen icons and social preview.
 - `theme/`: every colour for the dark and light themes, and the glass panel style.

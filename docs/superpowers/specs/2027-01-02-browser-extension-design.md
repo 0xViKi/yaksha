@@ -69,7 +69,7 @@ Theme, accent, logo style and motion come from the app and change with it. The e
 ## In the desktop app
 
 - **Lock control (V):** the eyes, state and time left replace both the "Vault unlocked" label and the Lock button. The padlock and the word stay, so the state never depends on colour or eyes alone.
-- **Tray (V):** closing the window keeps Yaksha running. The vault then stays open until the usual timer, sleep or screen lock, because the browser needs it. The first time, a message says so. The tray menu has Open, Lock now and Quit. Settings has "Keep running when the window closes", on at first, and "Lock when the window closes", off at first. Some Linux desktops show no tray icons. Starting Yaksha again brings the window back there.
+- **Tray (V):** closing the window keeps Yaksha running. The vault then stays open until the usual timer, sleep or screen lock, because the browser needs it. The first time, a message says so. The tray menu has Open, Lock now and Quit (since the Obsidian Nexus tray icon also search, generator and settings). Settings has "Keep running when the window closes", on at first, and "Lock when the window closes", off at first. Some Linux desktops show no tray icons. Starting Yaksha again brings the window back there.
 - **One-time codes:** a login can hold one code key. It is typed, pasted as an `otpauth://` link, or read from a QR code on a page. The item shows the code with its time left and a copy button. Keeping passwords and codes together means that one opened vault gives both, and the editor says so.
 - **Browsers page:** the browsers found on this computer, a switch for each, the connected ones with a way to remove them, and the sites filled since unlocking. That list is never saved.
 

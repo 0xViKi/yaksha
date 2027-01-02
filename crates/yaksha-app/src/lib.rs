@@ -19,6 +19,7 @@ mod seen;
 mod send;
 mod settings;
 mod throttle;
+mod tray;
 mod view;
 mod wishes;
 
@@ -40,6 +41,7 @@ pub use settings::{
     Accent, Density, ExplorerPart, HistoryNotice, ItemsMode, PlaceKind, PlaceWarning, Preferences,
     SidebarWidth, Theme, Widget, WidgetKind, WindowSize,
 };
+pub use tray::{Attention, Destination, TrayView};
 pub use view::{
     Browse, Counts, Draft, DraftField, FieldView, FolderView, Health, ItemView, Query, Row, Saved,
     TagView, VersionView, View, What,

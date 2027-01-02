@@ -62,7 +62,7 @@ pub(crate) struct Wish {
     url: String,
     page: Option<Site>,
     login: Option<ItemId>,
-    view: WishView,
+    pub(crate) view: WishView,
 }
 
 pub(crate) struct ReadKey {

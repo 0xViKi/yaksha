@@ -82,7 +82,7 @@ the real app on Linux, in `apps/desktop/e2e`.
 | [ ] | Set up a vault with its file on one drive and its backups on another, and save the recovery key on a third. Pass: each file is where you chose, and nothing was written before you typed the key back. Try it on each platform. | On Linux: `places.test.mjs` | | | |
 | [ ] | Move the vault to a USB drive in Settings, and unplug the drive halfway through a second try. Pass: Yaksha always has a vault that opens. | Without a drive: `places.rs` | | | |
 | [ ] | Add the same key for one-time codes to Yaksha and to another authenticator. Pass: both show the same code, and a website accepts it. | The code: `codes.test.mjs` and the examples of RFC 6238. A website: no | | | |
-| [ ] | Close the window with the vault open. Pass: the tray icon shows an open vault, its menu opens, locks and quits, and the vault still locks after its time, on sleep and with the screen. Try it on each platform and Linux desktop you use. | The menu on Linux: `tray.test.mjs`. The icon itself: no | | | |
+| [ ] | Close the window with the vault open. Pass: the tray icon shows an open vault, folds its crown when the vault locks, and its menu opens, locks, searches, leads to the generator and settings, and ends Yaksha. The vault still locks after its time, on sleep and with the screen. Try it on each platform and Linux desktop you use, and on a light and a dark Windows taskbar. | The menu on Linux: `tray.test.mjs`. The icon: in Xfce's panel, by Claude | | | |
 | [ ] | In Settings, under Browsers, turn on a browser, run `node e2e/pretend-browser.mjs` in `apps/desktop`, and type `connect`. Pass: both show the same number. After you allow it, `logins` finds only logins saved for exactly that address, and nothing once the vault is locked or the browser is removed. Try it on each platform. | On Linux: `browsers.test.mjs` | | | |
 | [ ] | Load the extension in your browser and sign in to three real websites with test accounts: one page, two pages, and one with a code. Pass: the bar shows the right account, nothing is filled before you press Fill, and the website accepts it. Try it in each browser you use. | On made-up pages, in Chromium and Firefox on Linux: `extension.test.mjs`, `firefox.test.mjs` | | | |
 | [ ] | Point at the bar where it offers a login. Pass: it opens to the left and shows the username, and Fill stays under the pointer. Try it with each theme and accent you like, and in a narrow window. | `bar.test.mjs`, in Chromium with one accent | | | |
@@ -114,7 +114,9 @@ These do not replace V's own checks.
 - 1 January 2027, Linux x86-64, desktop app with 10,000 items and the new look: 0.12 seconds to list all of
   them, and about 2 seconds to judge every password, in pieces.
 - 2 January 2027, Linux x86-64: the tray menu used over the message bus, as a panel does, and the app
-  started with a broken tray library. No desktop with a real tray was tried.
+  started with a broken tray library.
+- 2 January 2027, Linux x86-64: the new tray icon in Xfce's panel, locked, unlocked and with the alert for
+  an older vault file, and its menu opened with the mouse. Not tried on Windows, macOS, GNOME or KDE.
 - 1 January 2027, Linux x86-64, Openbox with the picom compositor: unlocking and locking recorded at 30
   pictures a second. The desktop shows around the box, and there was no flash while the window changed.
 - 2 January 2027, Linux x86-64 without a graphics chip, 60 items: resizing the window for 1.2 seconds drew 14

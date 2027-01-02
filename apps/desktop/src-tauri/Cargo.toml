@@ -35,6 +35,9 @@ open = "5.4"
 # The version that Tauri uses.
 webkit2gtk = { version = "3", features = ["v2_38"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.101"
+
 [lints.rust]
 unsafe_code = "forbid"
 
