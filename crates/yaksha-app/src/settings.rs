@@ -100,6 +100,9 @@ page_types! {
         pub text_size: u32,
         pub lock_after: Option<u32>,
         pub lock_on_minimise: bool,
+        /// Whether Yaksha stays in the tray when its window closes.
+        pub keep_running: bool,
+        pub lock_on_close: bool,
         pub clear_clipboard_after: Option<u32>,
         pub hide_secrets_after: u32,
         pub block_screenshots: bool,
@@ -124,6 +127,8 @@ impl Default for Preferences {
             text_size: 100,
             lock_after: Some(300),
             lock_on_minimise: false,
+            keep_running: true,
+            lock_on_close: false,
             clear_clipboard_after: Some(10),
             hide_secrets_after: 30,
             block_screenshots: true,
@@ -258,6 +263,8 @@ pub(crate) struct LastBackup {
 #[serde(default)]
 pub(crate) struct Settings {
     pub(crate) preferences: Preferences,
+    /// Whether the user was told that closing the window does not end Yaksha.
+    pub(crate) closing_explained: bool,
     pub(crate) vaults: Vec<VaultEntry>,
     /// Position in `vaults`.
     pub(crate) current: usize,

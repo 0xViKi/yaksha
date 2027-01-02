@@ -1,7 +1,9 @@
 mod common;
 
+use std::time::{Duration, Instant};
+
 use common::{Home, NEW_PASSWORD, PASSWORD, code, field, login, rows, titles};
-use yaksha_app::{App, Code, LockReason, Query, Strength, View};
+use yaksha_app::{App, Code, LockReason, Query, Strength, View, What};
 
 fn browse(app: &App) -> yaksha_app::Browse {
     app.browse(&Query { view: View::All, text: String::new() }).unwrap()
@@ -40,6 +42,75 @@ fn views_and_search() {
     let folders: Vec<_> = all.folders.iter().map(|f| (f.name.as_str(), f.depth, f.count)).collect();
     assert_eq!(folders, [("Bank", 0, 0), ("Travel", 0, 1), ("Trains", 1, 1)]);
     assert_eq!((all.tags[0].name.as_str(), all.tags.len()), ("city", 1));
+}
+
+#[test]
+fn one_time_codes() {
+    let home = Home::new();
+    let (mut app, _) = home.with_vault();
+    let mut draft = login("Tea shop");
+    draft.fields.push(field("one-time code", "jbsw y3dp ehpk 3pxp", true));
+    let id = app.save(&draft).unwrap().id;
+
+    let link = app.reveal(&id, None, 1).unwrap();
+    assert!(link.starts_with("otpauth://totp/Tea%20shop:robin%40example.test?secret=JBSWY3DP"));
+    let item = app.item(&id, None).unwrap();
+    assert!(item.fields[1].value.is_none() && item.fields[1].one_time && !item.fields[0].one_time);
+    let view = app.one_time_code(&id, None).unwrap();
+    assert_eq!((view.code.len(), view.period), (6, 30));
+    assert!(view.code.bytes().all(|b| b.is_ascii_digit()));
+    // The next code may have begun in between.
+    let copied = app.copy_text_of(&id, What::Code).unwrap();
+    assert!(copied == view.code || app.one_time_code(&id, None).unwrap().ends > view.ends);
+
+    assert!(!rows(&app, View::All, "")[0].has_code);
+    app.health().unwrap();
+    assert!(rows(&app, View::All, "")[0].has_code);
+
+    // Saving again without a change makes no new version.
+    let same = app.edit(&id).unwrap();
+    app.save(&same).unwrap();
+    assert_eq!(app.item(&id, None).unwrap().versions, 1);
+
+    let mut two = app.edit(&id).unwrap();
+    two.fields.push(field("one-time code", "JBSWY3DPEHPK3PXP", true));
+    assert_eq!(code(app.save(&two)), Code::Invalid);
+    let mut wrong = app.edit(&id).unwrap();
+    wrong.fields[1] = field("one-time code", "492039", true);
+    assert!(app.save(&wrong).unwrap_err().message.contains("not the 6 digits"));
+}
+
+#[test]
+fn a_code_key_is_never_the_password() {
+    let home = Home::new();
+    let (mut app, _) = home.with_vault();
+    let mut draft = login("Only codes");
+    draft.fields = vec![field("one-time code", "JBSWY3DPEHPK3PXP", false)];
+    let id = app.save(&draft).unwrap().id;
+    assert!(app.item(&id, None).unwrap().fields[0].value.is_none(), "it is always hidden");
+    assert_eq!(code(app.copy_text_of(&id, What::Password)), Code::Invalid);
+    assert_eq!(app.health().unwrap().total, 0);
+    assert!(!rows(&app, View::All, "")[0].has_password);
+
+    let other = app.save(&login("No codes")).unwrap().id;
+    assert_eq!(code(app.copy_text_of(&other, What::Code)), Code::Invalid);
+    assert_eq!(code(app.one_time_code(&other, None)), Code::Invalid);
+}
+
+#[test]
+fn watching_a_code_does_not_keep_the_vault_open() {
+    let home = Home::new();
+    let (mut app, _) = home.with_vault();
+    let mut draft = login("Tea shop");
+    draft.fields.push(field("one-time code", "JBSWY3DPEHPK3PXP", true));
+    let id = app.save(&draft).unwrap().id;
+    let later = Instant::now() + Duration::from_secs(600);
+    let before = app.locks_in(later - Duration::from_secs(400)).unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    app.one_time_code(&id, None).unwrap();
+    assert_eq!(app.locks_in(later - Duration::from_secs(400)).unwrap(), before);
+    assert!(app.tick(later));
+    assert_eq!(code(app.one_time_code(&id, None)), Code::Locked);
 }
 
 #[test]

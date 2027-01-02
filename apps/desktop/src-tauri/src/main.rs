@@ -4,6 +4,7 @@
 
 mod clipboard;
 mod commands;
+mod tray;
 mod window;
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -12,11 +13,12 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
-use yaksha_app::{App, AppError, Dirs, LockReason, Looked};
+use yaksha_app::{App, AppError, Closing, Dirs, LockReason, Looked, Screen};
 use yaksha_screen::Event;
 use zeroize::Zeroizing;
 
 use clipboard::Clipboard;
+use tray::Tray;
 use window::{LABEL as WINDOW, Shape};
 
 pub struct Yaksha {
@@ -60,23 +62,71 @@ fn lock(handle: &AppHandle, reason: LockReason) {
 
 fn after_lock(handle: &AppHandle) {
     handle.state::<Yaksha>().clipboard().clear();
+    handle.state::<Tray>().show(false);
     if let Some(window) = handle.get_webview_window(WINDOW) {
         let _ = window.reload();
     }
 }
 
+/// Brings the window back, wherever it is.
+fn show(handle: &AppHandle) {
+    if let Some(window) = handle.get_webview_window(WINDOW) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn remember_size(handle: &AppHandle) {
+    if let Some(window) = handle.get_webview_window(WINDOW) {
+        handle.state::<Shape>().closing(&window, &handle.state::<Yaksha>().app);
+    }
+}
+
+/// Ends Yaksha. `RunEvent::Exit` locks the vault.
+fn quit(handle: &AppHandle) {
+    remember_size(handle);
+    handle.exit(0);
+}
+
+/// Somebody closes the window. Returns whether it may really go, which ends Yaksha.
+fn closing(handle: &AppHandle) -> bool {
+    remember_size(handle);
+    let (closing, locks) = {
+        let yaksha = handle.state::<Yaksha>();
+        let mut app = yaksha.app();
+        (app.closing(), app.preferences().lock_on_close)
+    };
+    let Some(window) = handle.get_webview_window(WINDOW) else { return true };
+    match closing {
+        Closing::Quit => return true,
+        Closing::Explain => {
+            let _ = window.emit("closing", ());
+        }
+        Closing::Hide => {
+            let _ = window.hide();
+            if locks {
+                lock(handle, LockReason::Closing);
+            }
+        }
+    }
+    false
+}
+
 fn every_second(handle: &AppHandle) {
     let yaksha = handle.state::<Yaksha>();
     yaksha.clipboard().clear_if_due();
-    let (locked, minimise_locks, clock, job, backups) = {
+    let (locked, minimise_locks, clock, job, unlocked, backups) = {
         let mut app = yaksha.app();
         let locked = app.tick(Instant::now());
         let job = app.backup_tick(unix_time());
         let clock = Clock {
             locks_in: app.locks_in(Instant::now()).map(|left| left.as_secs_f64().ceil() as u32),
         };
-        let backups = serde_json::to_string(&app.status().backup).unwrap_or_default();
-        (locked, app.preferences().lock_on_minimise, clock, job, backups)
+        let status = app.status();
+        let unlocked = matches!(status.screen, Screen::Open | Screen::ConfirmKey);
+        let backups = serde_json::to_string(&status.backup).unwrap_or_default();
+        (locked, app.preferences().lock_on_minimise, clock, job, unlocked, backups)
     };
     if let Some(job) = job {
         // A drive can be slow, and the vault must still lock in time.
@@ -89,6 +139,7 @@ fn every_second(handle: &AppHandle) {
     if locked {
         return after_lock(handle);
     }
+    handle.state::<Tray>().show(unlocked);
     let Some(window) = handle.get_webview_window(WINDOW) else { return };
     if minimise_locks && window.is_minimized().unwrap_or(false) {
         lock(handle, LockReason::Minimised);
@@ -127,6 +178,7 @@ fn set_up(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         clipboard: Mutex::default(),
         backups: Mutex::default(),
     });
+    tauri.manage(Tray::new(tauri));
     tauri.manage(window::build(tauri, &preferences)?);
 
     let handle = tauri.handle().clone();
@@ -151,15 +203,10 @@ fn set_up(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
 fn main() {
     let app = tauri::Builder::default()
-        // First, so that a second start only brings the first window forward.
+        // First, so that a second start only brings the first window back.
         .plugin(
             tauri_plugin_single_instance::Builder::new()
-                .callback(|handle, _, _| {
-                    if let Some(window) = handle.get_webview_window(WINDOW) {
-                        let _ = window.unminimize();
-                        let _ = window.set_focus();
-                    }
-                })
+                .callback(|handle, _, _| show(handle))
                 // The app's identifier, but D-Bus allows no part that starts with a digit.
                 .dbus_id("io.github._0xviki.yaksha")
                 .build(),
@@ -195,6 +242,7 @@ fn main() {
             commands::item,
             commands::lock,
             commands::move_vault,
+            commands::one_time_code,
             commands::open_website,
             commands::pending_key,
             commands::pick_backup,
@@ -202,6 +250,7 @@ fn main() {
             commands::pick_vault,
             commands::picked_snapshots,
             commands::print_recovery_sheet,
+            commands::quit,
             commands::recover,
             commands::remove_moved_file,
             commands::remove_place,
@@ -236,11 +285,14 @@ fn main() {
         .build(tauri::generate_context!());
     match app {
         Ok(app) => app.run(|handle, event| match event {
-            RunEvent::WindowEvent { event: WindowEvent::CloseRequested { .. }, .. } => {
-                if let Some(window) = handle.get_webview_window(WINDOW) {
-                    handle.state::<Shape>().closing(&window, &handle.state::<Yaksha>().app);
+            RunEvent::WindowEvent { event: WindowEvent::CloseRequested { api, .. }, .. } => {
+                if !closing(handle) {
+                    api.prevent_close();
                 }
             }
+            // A click on the icon in the Dock.
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => show(handle),
             RunEvent::Exit => {
                 let yaksha = handle.state::<Yaksha>();
                 yaksha.app().lock(LockReason::Closing);

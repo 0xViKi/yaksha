@@ -3,4 +3,4 @@
 /**
  * The parts of an item that have a copy button everywhere.
  */
-export type What = "username" | "password" | "website";
+export type What = "username" | "password" | "code" | "website";

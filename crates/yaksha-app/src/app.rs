@@ -34,6 +34,16 @@ pub struct Dirs {
     pub config: PathBuf,
 }
 
+/// What happens when the window closes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Closing {
+    /// The window stays, and says once that Yaksha keeps running without it.
+    Explain,
+    /// The window goes, and Yaksha stays.
+    Hide,
+    Quit,
+}
+
 page_types! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
     #[serde(rename_all = "snake_case")]
@@ -376,6 +386,22 @@ impl App {
             });
         }
         !was_locked
+    }
+
+    /// What closing the window should do now.
+    pub fn closing(&mut self) -> Closing {
+        let keep = self.settings.preferences.keep_running;
+        // Without a vault there is nothing to wait for, and a new key must not stay around.
+        if !keep || matches!(self.status().screen, Screen::Welcome | Screen::ConfirmKey) {
+            return Closing::Quit;
+        }
+        if !self.settings.closing_explained {
+            // Noted before it is shown, so that the next try closes the window in any case.
+            self.settings.closing_explained = true;
+            let _ = self.save_settings();
+            return Closing::Explain;
+        }
+        Closing::Hide
     }
 
     /// Notes that the user did something.
