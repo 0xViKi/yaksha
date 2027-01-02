@@ -34,7 +34,11 @@ const ARRIVAL = 900;
 const NARROWEST = 68, WIDEST = 136;
 
 export function Vault({ status, refresh }: { status: Status; refresh: () => Promise<void> }) {
-  const { sidebar, views, density, list_width, widgets } = status.preferences;
+  // What was just chosen counts at once, so that a second press builds on the first.
+  const [chosen, setChosen] = useState<Partial<Preferences>>({});
+  const saving = useRef(0);
+  const preferences = { ...status.preferences, ...chosen };
+  const { sidebar, views, density, list_width, widgets } = preferences;
   const [place, setPlace] = useState<Place>(ALL);
   const [text, setText] = useState("");
   const [browse, setBrowse] = useState<Browse | null>(null);
@@ -57,7 +61,18 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
   const home = page !== "vault";
   const view = place.kind === "recent" ? ALL : place;
   const mode: ItemsMode = views[place.kind] ?? "split";
-  const prefer = (part: Partial<Preferences>) => void changePreferences(part).then(refresh, (error) => toast(asError(error).message));
+  const prefer = async (part: Partial<Preferences>) => {
+    saving.current++;
+    setChosen((chosen) => ({ ...chosen, ...part }));
+    try {
+      await changePreferences(part);
+      await refresh();
+    } catch (error) {
+      toast(asError(error).message);
+    } finally {
+      if (--saving.current === 0) setChosen({});
+    }
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => setArriving(false), ARRIVAL);
@@ -219,7 +234,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
   return (
     <ItemActions value={actions}>
       <div className={`vault ${arriving ? "arriving" : ""} ${compact ? "narrow-side" : ""}`}>
-        <Sidebar current={page} place={place} browse={browse} compact={compact} setCompact={(compact) => prefer({ sidebar: compact ? "compact" : "full" })} shut={status.preferences.explorer_shut} setShut={(explorer_shut) => prefer({ explorer_shut })}
+        <Sidebar current={page} place={place} browse={browse} compact={compact} setCompact={(compact) => prefer({ sidebar: compact ? "compact" : "full" })} shut={preferences.explorer_shut} setShut={(explorer_shut) => prefer({ explorer_shut })}
           go={go} choose={choose} changed={changed} findings={findings} alarm={!!status.backup.problem} />
         <Bar ask={() => setAsking(true)} create={create} lock={lock} lockAfter={status.preferences.lock_after} unsaved={unsaved} />
         <div className="body">
