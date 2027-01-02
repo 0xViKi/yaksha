@@ -381,11 +381,12 @@ mod tests {
     #[test]
     fn rare_groups_join_without_being_forced() {
         let groups = [BASIC.as_slice(), &RARE].concat();
+        // A space is a single character among hundreds, so about one password in seventy has one.
         let made: Vec<_> =
-            (0..300).map(|_| generate(&from(8, &groups, "", "")).unwrap().text).collect();
+            (0..3000).map(|_| generate(&from(8, &groups, "", "")).unwrap().text).collect();
         for group in RARE {
             let with = made.iter().filter(|text| text.contains(is_in(group))).count();
-            assert!(with > 0 && with < 300, "{group:?} in {with}");
+            assert!(with > 0 && with < made.len(), "{group:?} in {with}");
         }
     }
 
