@@ -53,7 +53,7 @@ The browser extension is in `apps/browser-extension`:
 ```text
 npm ci
 npm run build           # writes dist/chromium and dist/firefox
-npm test                # which fields it finds on made-up pages
+npm test                # which fields it finds on made-up pages, and how the bar fits
 npm run e2e             # the real extension, bridge and app, on Linux, after a debug build of the app
 ```
 

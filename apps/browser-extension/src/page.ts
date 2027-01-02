@@ -143,6 +143,8 @@ async function loadFonts() {
     const bytes = Uint8Array.from(atob(reply.fonts[i]!), (letter) => letter.charCodeAt(0));
     document.fonts.add(new FontFace(name, bytes, { weight }));
   }
+  await document.fonts.ready;
+  bar.measure();
 }
 
 // What is on the page
@@ -296,14 +298,14 @@ function face(): Face | null {
   if (what === "near" && near) {
     return near.kinship === "related"
       ? { title: near.login.title, text: `Saved for ${near.site}`, act: { name: "Use here", lit: true, busy } }
-      : { title: `This is not ${near.site}`, text: "It only looks like it. Nothing is filled." };
+      : { title: `This is not ${near.site}`, text: "It only looks like it. Nothing is filled.", sign: "warn" };
   }
   if (what === "key" && first) {
     return { title: first.has_code ? "Replace its code?" : "Add its codes?", text: who(first), act: { name: first.has_code ? "Replace" : "Add", lit: true, busy }, rows: rows(able) };
   }
   if (what === "login" && first) {
     const text = first.username || "No username";
-    return { title: first.title, text: plain() ? `Not encrypted. ${text}` : text, act: { name: "Fill", lit: true, busy }, rows: rows(able) };
+    return { title: first.title, text: plain() ? `Not encrypted. ${text}` : text, small: !plain(), act: { name: "Fill", lit: true, busy }, rows: rows(able) };
   }
   if (what === "code" && first) {
     if (code?.login !== first.id) {
@@ -313,7 +315,7 @@ function face(): Face | null {
     const left = Math.max(0, Math.ceil(code.ends - now()));
     const middle = Math.ceil(code.code.length / 2);
     return {
-      title: `${code.code.slice(0, middle)} ${code.code.slice(middle)}`, text: `${who(first)}, ${left} s left`, code: true,
+      title: `${code.code.slice(0, middle)} ${code.code.slice(middle)}`, text: `${who(first)}, ${left} s left`, code: true, small: true,
       left: left / code.period, act: { name: busy ? "Wait" : "Fill", lit: true, busy }, rows: rows(able),
     };
   }
@@ -412,22 +414,22 @@ async function attempt(what: () => Promise<PageReply | void>) {
   update();
   const reply = await what();
   busy = false;
-  if (reply?.type === "failed") say({ title: "That didn't work", text: reply.message });
+  if (reply?.type === "failed") say({ title: "That didn't work", text: reply.message, sign: "warn" });
   else update();
 }
 
 const HIDDEN: PageReply = { type: "failed", message: "The field is hidden or gone." };
 
 function done(title: string, login: Login, before: Step[], extra?: string) {
-  say({ title, text: login.title, act: { name: "Undo", lit: false }, extra }, async (click) => {
+  say({ title, text: login.title, act: { name: "Undo", lit: false }, extra, sign: "ok" }, async (click) => {
     if (click.type === "act") {
       undo(before);
       // It may be filled again after a click into the field.
       silence();
     } else if (click.type === "extra") {
       const reply = await ask({ type: "copy", login: login.id });
-      if (reply.type === "copied") say({ title: "Code copied", text: reply.clears_in ? `Clears in ${reply.clears_in} seconds` : login.title });
-      else if (reply.type === "failed") say({ title: "That didn't work", text: reply.message });
+      if (reply.type === "copied") say({ title: "Code copied", text: reply.clears_in ? `Clears in ${reply.clears_in} seconds` : login.title, sign: "ok" });
+      else if (reply.type === "failed") say({ title: "That didn't work", text: reply.message, sign: "warn" });
     }
   });
 }
@@ -473,7 +475,7 @@ async function save(): Promise<PageReply | void> {
   const { offer } = view;
   const reply = await ask({ type: "save" });
   if (reply.type !== "done") return reply;
-  say({ title: offer?.update ? "Updated" : "Saved in your vault", text: offer?.username || offer?.title || "" });
+  say({ title: offer?.update ? "Updated" : "Saved in your vault", text: offer?.username || offer?.title || "", sign: "ok" });
 }
 
 /** For "Find fields" in the popup. */
@@ -518,7 +520,7 @@ const glow = (field: HTMLInputElement) => field.animate(
 async function remember(places: Places | null): Promise<PageReply | void> {
   const reply = await ask({ type: "remember", places });
   if (reply.type !== "done") return reply;
-  say({ title: places ? "Remembered" : "Forgotten", text: places ? `For ${location.host}` : "Yaksha looks for the fields itself" }, undefined, 2200);
+  say({ title: places ? "Remembered" : "Forgotten", text: places ? `For ${location.host}` : "Yaksha looks for the fields itself", sign: "ok" }, undefined, 2200);
 }
 
 function pick(event: Event) {
@@ -554,7 +556,7 @@ function fillMade(id: string) {
   const login = view.logins.find((login) => login.id === id);
   if (!login) return;
   if (found?.password || found?.fresh) void attempt(() => fillLogin(login, true));
-  else say({ title: "Saved in your vault", text: "There is no password field here" });
+  else say({ title: "Saved in your vault", text: "There is no password field here", sign: "ok" });
 }
 
 /** Has the app look for a key in a picture, once it is in view. */
@@ -578,7 +580,7 @@ async function addKey(login: Login): Promise<PageReply | void> {
   const reply = await ask({ type: "add_key", login: login.id });
   key = false;
   if (reply.type !== "done") return reply;
-  say({ title: "Codes added", text: login.title }, undefined, 2200);
+  say({ title: "Codes added", text: login.title, sign: "ok" }, undefined, 2200);
 }
 
 // Starting and stopping

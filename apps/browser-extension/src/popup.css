@@ -1,44 +1,55 @@
-@font-face { font-family: "Chakra Petch"; font-weight: 600; src: url(head.woff2); }
+@font-face { font-family: "Space Grotesk"; font-weight: 600; src: url(head.woff2); }
 @font-face { font-family: Inter; font-weight: 400; src: url(text.woff2); }
 @font-face { font-family: Inter; font-weight: 600; src: url(bold.woff2); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 500; src: url(secret.woff2); }
 *, ::before, ::after { box-sizing: border-box; margin: 0; }
 html { background: var(--panel); }
-body { width: 320px; color: var(--text); font: 400 14px/1.4 var(--font-ui); user-select: none; background: linear-gradient(180deg, #ffffff24, #ffffff08 38%, transparent 39%), linear-gradient(100deg, color-mix(in srgb, var(--fill) 34%, var(--panel)), color-mix(in srgb, var(--fill) 9%, var(--panel)) 62%); }
-[data-theme=light] body { background: linear-gradient(180deg, #fff, #ffffff60 38%, transparent 39%), linear-gradient(100deg, color-mix(in srgb, var(--fill) 24%, #fff), #fff 62%); }
+body { width: 320px; color: var(--text); font: 400 14px/1.4 var(--font-ui); user-select: none; background: linear-gradient(180deg, var(--raised), var(--panel)); }
+[data-theme=light] body { background: linear-gradient(180deg, #fff, var(--raised)); }
 .solid body { background: var(--panel); }
-.grey { filter: grayscale(1); }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.row { display: flex; min-height: 56px; }
-.control { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
-.cell { align-self: stretch; display: grid; place-items: center; padding: 0 12px 0 16px; }
-[data-theme=light] .cell { clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); padding-right: 24px; background: linear-gradient(180deg, #ffffff40, transparent 43%), color-mix(in srgb, var(--fill) 34%, #10142aeb); }
-.words { flex: 1; display: grid; gap: 3px; min-width: 0; }
-.words b { font: 600 16px/1.1 var(--font-head); white-space: nowrap; }
-.words small { min-width: 0; display: flex; gap: 6px; align-items: center; font: 500 13px/1.1 var(--font-secret); color: var(--muted); }
-.words small svg { width: 13px; height: 13px; flex: none; color: var(--accent); }
-.words small span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.from { stop-color: var(--accent); }
+.to { stop-color: var(--eyes); }
+.row { display: flex; align-items: center; gap: 7px; min-height: 80px; padding-right: 13px; }
+.control { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 13px; padding: 0 8px 0 13px; transition: background-color .15s; }
+.control:hover { background: var(--control-hot); }
+/* The ring around the eyes runs down until the vault locks. */
+.ring { position: relative; flex: none; display: grid; place-items: center; width: 58px; height: 58px; }
+.ring > svg:first-child { position: absolute; inset: 0; rotate: -90deg; stroke-width: 3; }
+.base { stroke: var(--line); }
+.time { stroke: url(#around); transition: stroke-dasharray 1s linear; }
+.ring .eyes { position: relative; width: 34px; height: 13px; }
+.ring::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: linear-gradient(140deg, color-mix(in srgb, var(--fill) 15%, transparent), color-mix(in srgb, var(--other) 11%, transparent)); transition: inset .2s var(--ease); }
+.control.shut .ring::before { background: var(--control); }
+.control:hover .ring::before { inset: 3px; }
+.grey .lids { stroke: var(--muted); }
+.words { flex: 1; min-width: 0; }
+.words b { display: block; font: 600 15px/1.3 var(--font-head); white-space: nowrap; }
+.below { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .control .hover, .control:is(:hover, :focus-visible) .rest { display: none; }
 .control:is(:hover, :focus-visible) .hover { display: block; }
 .control:not(.shut):is(:hover, :focus-visible) .iris { transform: scaleY(0); }
 .control:not(.shut):is(:hover, :focus-visible) .lids { opacity: 1; }
-.tool { position: relative; width: 46px; flex: none; display: grid; place-items: center; }
-.tool::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 10px; width: 1px; background: var(--line); rotate: 14deg; }
-.tool svg { width: 22px; height: 22px; color: var(--accent); transition: .2s; }
-.tool:last-child { margin-right: 2px; }
-.tool:hover:enabled svg { scale: 1.15; filter: drop-shadow(0 0 6px var(--glow)); }
-.tool:disabled { opacity: .42; cursor: default; }
-:focus-visible { outline: 2px solid var(--text); outline-offset: -4px; border-radius: 8px; }
-.beat { position: relative; height: 23px; padding: 0 14px 5px; }
-.beat svg { position: absolute; inset: 0 14px 5px; width: calc(100% - 28px); height: 18px; overflow: visible; }
-.beat path { vector-effect: non-scaling-stroke; }
-.beat .line { color: var(--line); }
-.grey .beat .line { color: var(--outline); }
-.beat .pulse { color: var(--accent); filter: drop-shadow(0 0 4px var(--glow)); mask: linear-gradient(90deg, transparent, #000 70%, #000 94%, transparent) 0 0 / 45% 100% no-repeat; animation: sweep 1.9s linear infinite; }
-.calm .pulse { mask-size: 22% 100%; animation-duration: 4.6s; opacity: .85; }
+main:not(.grey) .control.shut:is(:hover, :focus-visible) .iris { transform: none; }
+main:not(.grey) .control.shut:is(:hover, :focus-visible) .lids { opacity: 0; }
+.beat { display: block; width: 100%; height: 16px; margin: 1px 0; overflow: visible; }
+.beat path { vector-effect: non-scaling-stroke; stroke-width: 1.6; }
+.line { stroke: var(--line); }
+/* It runs three times. Then the whole line stays lit. */
+.pulse { stroke: url(#along); mask: linear-gradient(90deg, transparent, #000 75%, #000 94%, transparent) 0 0 / 45% 100% no-repeat; animation: sweep 1.7s linear 3 forwards; }
+.calm .pulse { opacity: .7; animation-duration: 3.2s; }
 .still .pulse { mask: none; }
-@keyframes sweep { from { mask-position: -90% 0; } to { mask-position: 190% 0; } }
-.more { padding: 2px 16px 14px; }
+@keyframes sweep { from { mask-position: -90% 0; } 99% { mask-position: 190% 0; mask-size: 45% 100%; } to { mask-position: 89% 0; mask-size: 1000% 100%; } }
+.tool { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 7px; background: var(--raised); color: var(--accent); transition: border-color .15s, background-color .15s, scale .1s; }
+.tool svg { width: 19px; height: 19px; transition: transform .26s var(--ease); }
+.tool:hover:enabled { border-color: var(--edge-hot); background: var(--control-hot); }
+.tool:hover:enabled svg { transform: scale(1.14); }
+.tool:active:enabled { scale: .95; }
+.tool:disabled { color: var(--muted); opacity: .55; cursor: default; }
+.tool::after { content: ""; position: absolute; left: 7px; right: 7px; bottom: -1px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--accent), var(--eyes)); transform: scaleX(0); transform-origin: 0 50%; transition: transform .26s var(--ease); }
+.tool:enabled:is(:hover, :focus-visible)::after { transform: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 8px; }
+.more { padding: 12px 16px 14px; border-top: 1px solid var(--line); }
 .more p + p { margin-top: 8px; }
 .digits { display: block; margin: 6px 0; font: 500 30px/1.2 var(--font-secret); letter-spacing: .08em; color: var(--accent); }

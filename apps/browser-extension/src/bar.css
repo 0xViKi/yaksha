@@ -1,7 +1,9 @@
-/* Nothing that a website writes about this element counts: in a shadow root, important rules for the host win. */
+/* Nothing that a website writes about this element counts: in a shadow root, important rules for the host win.
+   --half and --wide come from the bar itself. They keep its right edge in place while it opens to the left. */
 :host {
-  all: initial !important; position: fixed !important; inset: 16px 0 auto !important; margin: 0 auto !important;
-  display: none !important; width: min(460px, calc(100vw - 20px)) !important; pointer-events: none !important;
+  all: initial !important; position: fixed !important; margin: 0 !important;
+  inset: 16px max(10px, min(calc(50% - var(--half)), calc(100% - var(--wide) - 10px))) auto auto !important;
+  display: none !important; width: min(var(--wide), calc(100vw - 20px)) !important; pointer-events: none !important;
   border: 0 !important; padding: 0 !important; background: none !important; overflow: visible !important;
   color-scheme: normal !important; z-index: 2147483647 !important;
 }
@@ -10,78 +12,124 @@
 @media print { :host { display: none !important; } }
 *, ::before, ::after { box-sizing: border-box; margin: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
-svg { fill: none; stroke: currentColor; }
+svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .bar {
   --font-ui: "Yaksha text", system-ui, sans-serif; --font-head: "Yaksha head", system-ui, sans-serif; --font-secret: "Yaksha secret", monospace;
   --ease: cubic-bezier(.2, .8, .2, 1);
-  color: var(--text); font: 400 16px/1.4 var(--font-ui); user-select: none;
+  display: flex; align-items: flex-start; width: max-content; margin-left: auto;
+  color: var(--text); font: 400 15px/1.35 var(--font-ui); user-select: none;
 }
-.new { animation: drop .38s var(--ease); }
-@keyframes drop { from { translate: 0 -90px; } }
-.row { display: flex; min-height: 48px; }
+.new { animation: drop .26s var(--ease); }
+@keyframes drop { from { translate: 0 -80px; } }
+
+/* Solid pieces, and a rim that runs from the first accent to the second */
 .pane { position: relative; isolation: isolate; min-width: 0; pointer-events: auto; }
-.shade, .shade i, .glass, .edge { position: absolute; inset: 0; pointer-events: none; }
-.shade { z-index: -3; filter: blur(13px); translate: 0 9px; opacity: .5; }
-.shade i { background: #02040c; }
-.glass { z-index: -2; backdrop-filter: blur(16px) saturate(1.7); background: linear-gradient(180deg, #ffffff2b, #ffffff0a 42%, transparent 43%, color-mix(in srgb, var(--fill) 20%, transparent)), #0c1020b8; transition: .25s; }
-[data-theme=light] .glass { background: linear-gradient(180deg, #fff, #ffffff80 42%, #ffffff30 43%, color-mix(in srgb, var(--fill) 16%, transparent)), #f5f6fbc4; }
+.glass, .edge { position: absolute; inset: 0; pointer-events: none; }
+.glass { z-index: -2; background: linear-gradient(180deg, var(--raised), var(--panel) 52px); }
 .edge { width: 100%; height: 100%; overflow: visible; z-index: -1; }
-.edge path { stroke-width: 1.3; stroke: #ffffff3d; }
-[data-theme=light] .edge path { stroke: #11183a33; }
-.edge .lit { stroke: var(--accent) !important; filter: drop-shadow(0 0 4px var(--glow)); transition: stroke-dasharray 1s linear; }
-.small { color: color-mix(in srgb, var(--text) 86%, transparent); font-size: 14px; line-height: 1.25; }
-.guard { display: grid; place-items: center; flex: none; padding: 0 24px 0 18px; }
-[data-theme=light] .guard .glass { background: linear-gradient(180deg, #ffffff40, transparent 43%), color-mix(in srgb, var(--fill) 34%, #10142aeb); }
-.middle { flex: 1; display: flex; margin: 0 -12px; padding: 0 20px 0 14px; }
-.text { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 3px 8px 3px 12px; }
-.text > span:first-child { flex: 1; min-width: 0; }
-.text b, .text .small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.text b { font: 600 15px/1.2 var(--font-head); letter-spacing: .01em; }
-.code b { font: 500 21px/1.1 var(--font-secret); }
-.count { min-width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; background: color-mix(in srgb, var(--fill) 34%, var(--panel)); font: 600 14px var(--font-head); }
-.arrow { width: 20px; height: 20px; color: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: rotate .25s var(--ease), translate .2s; }
-button.text:hover .arrow { translate: 0 3px; }
-.text[aria-expanded=true] .arrow { rotate: 180deg; }
-.close { width: 32px; font-size: 19px; text-align: center; opacity: .75; }
-.close:hover { opacity: 1; }
-.extra { align-self: center; padding: 6px 8px; border-radius: 7px; color: var(--accent); font: 600 14px var(--font-head); white-space: nowrap; }
-.extra:hover { background: color-mix(in srgb, var(--fill) 24%, transparent); }
-.act { flex: none; min-width: 98px; padding: 0 24px 0 32px; text-align: center; font: 600 16px var(--font-head); color: var(--accent); transition: .2s var(--ease); }
-.act .glass { background: color-mix(in srgb, var(--fill) 16%, #0c1020d0); }
-[data-theme=light] .act .glass { background: color-mix(in srgb, var(--fill) 16%, #ffffffd0); }
+.edge path { stroke-width: 1; stroke: url(#rim); }
+.edge .lit { stroke: var(--accent); stroke-width: 2; transition: stroke-dasharray 1s linear; }
+.defs { position: absolute; width: 0; height: 0; }
+.from { stop-color: var(--edge-hot); }
+.middle { stop-color: var(--outline); }
+.to { stop-color: color-mix(in srgb, var(--eyes) 62%, var(--outline)); }
+.guard::before, .hull::before { content: ""; position: absolute; inset: 6px 8px 0 16px; z-index: -3; border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .42); }
+[data-theme=light] :is(.guard, .hull)::before { box-shadow: 0 8px 24px rgba(30, 42, 66, .28); }
+
+/* The eyes are a piece of their own. A line of light stands in the gap. */
+.guard { display: grid; place-items: center; flex: none; height: 52px; padding: 0 25px 0 18px; }
+.guard > .glass { background: linear-gradient(100deg, color-mix(in srgb, var(--fill) 22%, var(--raised)), color-mix(in srgb, var(--other) 14%, var(--raised))); }
+[data-theme=light] .guard > .glass { background: linear-gradient(100deg, color-mix(in srgb, var(--rim) 20%, #fff), color-mix(in srgb, var(--other-rim) 12%, #fff)); }
+.guard::after { content: ""; position: absolute; right: 4px; top: 1px; bottom: 1px; width: 2px; border-radius: 2px; background: linear-gradient(var(--fill), var(--other)); transform: skewX(-18.1deg); }
+[data-theme=light] .guard::after { background: linear-gradient(var(--rim), var(--other-rim)); }
+.new .guard::after { animation: light .34s .1s var(--ease) backwards; }
+@keyframes light { from { clip-path: inset(0 0 100%); } }
+.hull { margin-left: -10px; }
+.top { display: flex; min-height: 52px; padding-left: 12px; }
+
+/* Small until the user points at it. */
+.text { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px 6px 4px 12px; }
+.words { width: var(--rest); transition: width .24s var(--ease); }
+.words b, .words .small, .login b, .login .small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.words b { font: 600 15px/1.3 var(--font-head); }
+.small { font-size: 13px; color: var(--muted); }
+.words .small { max-height: 0; opacity: 0; transition: max-height .24s var(--ease), opacity .18s; }
+.bar:is(.wide, :hover, :focus-within) .words { width: var(--full); }
+.bar:is(.wide, :hover, :focus-within) .words .small { max-height: 20px; opacity: 1; }
+.sizing * { transition: none !important; }
+.code b { font: 500 21px/1.1 var(--font-secret); letter-spacing: .03em; }
+.sign { flex: none; width: 20px; height: 20px; }
+.ok { color: var(--good); }
+.warn { color: var(--warn); }
+.count { min-width: 22px; padding: 0 5px; text-align: center; font: 600 13px/20px var(--font-ui); color: var(--muted); border: 1px solid var(--line); border-radius: 5px; }
+.arrow { flex: none; width: 18px; height: 18px; color: var(--muted); transition: rotate .2s var(--ease), color .15s; }
+.text:hover .arrow { color: var(--accent); }
+[aria-expanded=true] .arrow { rotate: 180deg; }
+.close { align-self: center; flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; color: var(--muted); transition: background-color .15s, color .15s; }
+.close svg { width: 17px; height: 17px; transition: transform .26s var(--ease); }
+.close:hover { color: var(--text); background: var(--control-hot); }
+.close:hover svg { transform: rotate(90deg); }
+.extra { align-self: center; flex: none; padding: 6px 8px; border-radius: 7px; color: var(--accent); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.extra:hover { background: var(--control-hot); }
+.top > :last-child:not(.act) { margin-right: 8px; }
+
+/* The key that is set into the bar, with the bar's own cut corner */
+.act { flex: none; height: 42px; margin: 5px 5px 5px 2px; min-width: 86px; padding: 0 20px 0 28px; text-align: center; font-weight: 600; transition: scale .1s; }
+.act > .glass { background: var(--control); }
 .act.lit { color: var(--on-fill); }
-.act.lit .glass { background: linear-gradient(180deg, #ffffff8c, #ffffff26 42%, transparent 43%), color-mix(in srgb, var(--fill) 92%, transparent) !important; }
-.act.lit .shade i { background: var(--fill); }
-.act:hover { translate: 3px 0; }
-.act.lit:hover .shade { opacity: .9; }
+.act.lit > .glass { background: linear-gradient(180deg, color-mix(in srgb, var(--action) 88%, #fff), var(--action) 55%); }
+.act.lit > .edge path { stroke: #ffffff59; }
+[data-theme=light] .act.lit > .edge path { stroke: transparent; }
+.act:hover > .glass { background: var(--control-hot); }
+.act.lit:hover > .glass { background: var(--fill-hot) !important; }
+.act::after { content: ""; position: absolute; left: 20px; right: 12px; bottom: 3px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--fill), var(--other)); transform: scaleX(0); transform-origin: 0 50%; transition: transform .26s var(--ease); }
+[data-theme=light] .act::after { background: linear-gradient(90deg, var(--rim), var(--other-rim)); }
+.act.lit::after { background: var(--on-fill) !important; opacity: .55; }
+.act:is(:hover, :focus-visible)::after { transform: none; }
 .act:active { scale: .97; }
 .act[aria-disabled=true] { opacity: .7; cursor: progress; }
-:focus-visible { outline: 2px solid var(--text); outline-offset: -5px; border-radius: 9px; }
-.list { margin: 8px 20px 0; padding: 6px 0 8px; animation: rise .2s var(--ease); }
-@keyframes rise { from { translate: 0 -8px; opacity: 0; } }
-.list .glass { background: linear-gradient(180deg, #ffffff24, transparent 40%), #0c1020cc; }
-[data-theme=light] .list .glass { background: linear-gradient(180deg, #fff, transparent 50%), #f5f6fbd6; }
-.list .edge .lit { opacity: .55; }
-.scroll { max-height: min(330px, calc(100vh - 110px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.login { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 6px 18px; transition: .18s; }
-.login + .login { border-top: 1px solid color-mix(in srgb, var(--text) 14%, transparent); }
-.login b, .login .small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 8px; }
+.act.lit:focus-visible { outline-color: var(--on-fill); }
+
+/* The accounts unfold inside the same piece. */
+.fold { display: grid; grid-template-rows: 1fr; animation: unfold .24s var(--ease); }
+@keyframes unfold { from { grid-template-rows: 0fr; } }
+.quick .fold { animation: none; }
+.fold > div { overflow: hidden; min-height: 0; }
+.sizing .fold { display: none; }
+.scroll { max-height: min(330px, calc(100vh - 130px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--outline) transparent; border-top: 1px solid var(--line); }
+.list { position: relative; padding: 5px; }
+.glide { position: absolute; left: 5px; right: 5px; top: 0; height: 50px; border-radius: 7px; background: var(--control-hot); opacity: 0; transition: transform .18s var(--ease), opacity .12s; pointer-events: none; }
+.glide::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: linear-gradient(var(--fill), var(--other)); }
+[data-theme=light] .glide::before { background: linear-gradient(var(--rim), var(--other-rim)); }
+.login { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 50px; padding: 4px 10px; border-radius: 7px; }
 .login b { font-weight: 600; }
 .login > span:nth-child(2) { flex: 1; min-width: 0; }
-.letter { width: 34px; height: 38px; display: grid; place-items: center; flex: none; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: color-mix(in srgb, var(--fill) 34%, var(--panel)); font: 600 16px var(--font-head); transition: .18s; }
-.go { opacity: 0; translate: -6px 0; color: var(--accent); font: 600 15px var(--font-head); transition: .18s; }
-.login:is(:hover, :focus-visible) { background: linear-gradient(90deg, color-mix(in srgb, var(--fill) 32%, transparent), transparent); }
+.letter { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 7px; background: var(--raised); color: var(--accent); font: 600 15px var(--font-head); transition: transform .26s var(--ease), border-color .12s; }
+.go { color: var(--accent); font-weight: 600; font-size: 14px; opacity: 0; translate: -5px 0; transition: opacity .15s, translate .15s var(--ease); }
 .login:is(:hover, :focus-visible) .go { opacity: 1; translate: 0; }
-.login:is(:hover, :focus-visible) .letter { background: var(--fill); color: var(--on-fill); }
-.solid .glass { backdrop-filter: none; background: var(--panel) !important; }
-.solid .act.lit .glass { background: var(--fill) !important; }
-@media (max-width: 620px) {
-  .eyes { width: 38px; height: 15px; }
-  .guard { padding: 0 22px 0 12px; }
-  .middle { padding: 0 16px 0 10px; }
-  .text { padding-inline: 8px 4px; gap: 6px; }
-  .close { width: 24px; }
-  .act { min-width: 76px; padding: 0 14px 0 24px; }
-  .count { display: none; }
-  .list { margin-inline: 8px; }
+.login:is(:hover, :focus-visible) .letter { border-color: var(--edge-hot); transform: scale(1.06); }
+kbd { display: inline-block; min-width: 20px; padding: 0 5px; text-align: center; font: 400 12px/18px var(--font-ui); border: 1px solid var(--outline); border-radius: 4px; }
+.go kbd { margin-left: 8px; }
+.keys { display: flex; gap: 18px; padding: 8px 16px 9px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.keys kbd { margin-right: 6px; }
+
+/* Without a pointer that hovers, it always says everything. */
+@media (hover: none) {
+  .words { width: var(--full); }
+  .words .small { max-height: 20px; opacity: 1; }
+}
+/* Narrow windows: the full width, and a message wraps instead of being cut. */
+@media (max-width: 560px) {
+  :host { inset: 16px 10px auto !important; width: auto !important; }
+  .bar { width: auto; }
+  .eyes { width: 36px; height: 14px; }
+  .guard { padding: 0 20px 0 9px; }
+  .hull { flex: 1; }
+  .text { flex: 1; gap: 6px; padding: 5px 0 5px 8px; }
+  .words { flex: 1; min-width: 0; width: auto !important; }
+  .words .small { max-height: 60px !important; opacity: 1; }
+  div.text :is(b, .small) { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+  .act { min-width: 66px; padding: 0 11px 0 20px; }
+  .count, .keys { display: none; }
 }

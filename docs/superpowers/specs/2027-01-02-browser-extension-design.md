@@ -1,6 +1,6 @@
 # Yaksha browser extension design
 
-Date: 2 January 2027. Status: **approved by V on 2 January 2027.** V chose the look and behaviour in seven rounds of mockups. Decisions marked **V** are V's. The rest are Claude's calls, which V can change.
+Date: 2 January 2027. Status: **approved by V on 2 January 2027.** V chose the look and behaviour in seven rounds of mockups, and a new look for the bar and the popup, in the app's theme Obsidian Nexus, in three more rounds later that day. Decisions marked **V** are V's. The rest are Claude's calls, which V can change.
 
 ## What it is for
 
@@ -22,24 +22,25 @@ Someone opens a login page, sees which account Yaksha has for it, and signs in w
 | The app runs a local web server | No helper program | Any website and any program on the computer can try to reach it | Rejected |
 | The extension opens the vault itself | Works without the app | The master password and every key would be inside the browser | Rejected |
 
-For the bar on the page, a frame that belongs to the extension would be better separated from the website, but glass can't blur a page from inside a frame. The bar is therefore drawn in the page, in a closed shadow root, with the checks under [Clicks that a page tries to steal](#clicks-that-a-page-tries-to-steal).
+For the bar on the page, a frame that belongs to the extension would be better separated from the website. The first design blurred the page behind the bar, which a frame can't do. The bar no longer does that, so a frame is possible again, but the checks are built and tested for a bar in the page. It is drawn in the page, in a closed shadow root, with the checks under [Clicks that a page tries to steal](#clicks-that-a-page-tries-to-steal).
 
 ## What the user sees
 
 ### The bar (V)
 
-Three pieces of glass at the top middle of the page, 48 pixels high, with slanted gaps: the guardian's eyes, the account, and a lit **Fill** key. Yaksha fills nothing before the user presses it, also when there is only one account.
+At the top middle of the page, 52 pixels high. The guardian's eyes are a slanted piece of their own, with a line of light in the gap. Beside them is the account, with a lit **Fill** key set into the same piece. Yaksha fills nothing before the user presses it, also when there is only one account.
 
 | When | The bar shows |
 | --- | --- |
 | A login form, one account | The account and **Fill** |
-| Several accounts | The likeliest one, how many there are, and a list that drops down. One click on an account fills it |
+| Several accounts | The likeliest one, how many there are, and a list that unfolds inside the bar. One click on an account fills it |
 | A field for a one-time code | The code, the seconds left, an edge that burns down, and **Fill** |
 | After filling | "Filled as Mara" and **Undo**, and **Copy code** if the login has one. It leaves after 4 seconds |
 | A login was typed that Yaksha doesn't have | **Save**, or **Update** if only the password is new |
 | The vault is locked | Closed eyes and **Unlock**. Only after a click into a login field, because Yaksha can't know before unlocking whether it has a login |
 | The app is closed | Nothing. The toolbar icon and popup say so |
 
+- **Size:** with a login or a code, the bar is small and shows only the name or the code, and Fill. When the user points at it or moves to it with the keyboard, it opens to the left and shows the username. Fill and the other buttons stay where they are. Messages, questions and a page that isn't encrypted always show everything, and so does a device without a pointer.
 - **Keyboard:** Alt+Shift+Y moves to the bar. Down opens the list, arrows move, Enter fills, Esc closes. Closing it keeps it away from that page until a login field is clicked.
 - **Order of accounts:** the one just used in this tab, then those used since unlocking, favourites, and the newest change. The early mockups said "Used last week". Yaksha doesn't record that, because it would tell what somebody does with the vault.
 - **Two-page logins:** the page with the password offers the account chosen on the page before.
@@ -47,10 +48,10 @@ Three pieces of glass at the top middle of the page, 48 pixels high, with slante
 
 ### The popup (V)
 
-One row, called Strip, filled by the glass to its edges. Browsers draw popups as rectangles without see-through corners.
+One row, called Halo. Browsers draw popups as rectangles without see-through corners.
 
-- **Lock control:** the guardian's eyes, the state, the vault's name and the time left. It locks at once. Unlocking opens the app's unlock box, because the master password is typed only there.
-- **Heartbeat:** beats while the vault is open, a small flat pulse while locked, grey while the app is closed.
+- **Lock control:** the guardian's eyes, the state, the vault's name and the time left. A ring around the eyes runs down until the vault locks. It locks at once. Unlocking opens the app's unlock box, because the master password is typed only there.
+- **Heartbeat:** beats three times and then stays lit while the vault is open, a small flat pulse while locked, grey while the app is closed.
 - **Find fields** looks at the page again, lights up what it found, and asks "Right?" or lets the user point at the fields.
 - **Generator** opens the desktop app's own generator.
 - While the app is closed, the control starts it.

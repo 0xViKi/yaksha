@@ -90,6 +90,8 @@ export interface PopupView {
   look: Look | null;
   vault: string | null;
   locks_at: number | null;
+  /** How many seconds there were when the app last said so. */
+  time: number | null;
   /** The digits to compare. */
   digits: string | null;
   message: string | null;
