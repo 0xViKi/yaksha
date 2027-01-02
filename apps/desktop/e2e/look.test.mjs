@@ -114,6 +114,21 @@ test("the window and the vault layouts", async (t) => {
     assert.equal(await app.clipboard(), "reader@example.com", "the clipboard stays as it was");
   });
 
+  await step("changing between tiles and table keeps every item in sight", async () => {
+    await app.keys(Key.ESCAPE);
+    const inSight = () => app.driver.executeScript(`return [...document.querySelectorAll(".rows [data-id]")].filter((row) => {
+      const { x, y, width, height } = row.getBoundingClientRect();
+      return width > 100 && height > 20 && row.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }).length`);
+    for (const list of ["Table", "Tiles", "Table", "Tiles"]) {
+      await app.driver.findElement(By.xpath(`//label[normalize-space(.)='${list}']`)).click();
+      await app.find(By.css(list === "Table" ? ".table-head" : ".item-tile"));
+      await app.wait(async () => (await inSight()) === ITEMS.length, 3000, `items are missing in ${list}`);
+    }
+    await (await app.item("Streaming")).click();
+    await app.find(By.xpath("//h1[text()='Streaming']"));
+  });
+
   await step("copying selected text never copies the password", async () => {
     await app.driver.executeScript("getSelection().selectAllChildren(document.querySelector('.detail .value'))");
     await app.shortcut("c");
