@@ -82,7 +82,7 @@ function NavLink(
   );
 }
 
-function FolderDialog(
+export function FolderDialog(
   { folder, folders, parent, onClose, done, deleted }: {
     folder: FolderView | null;
     folders: FolderView[];

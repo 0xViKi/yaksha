@@ -1,13 +1,15 @@
 import { listen } from "@tauri-apps/api/event";
-import { ArrowLeft, Dices, HardDrive, House, Layers, Lock, Plus, Power, Settings as SettingsIcon, Star, Trash2, X } from "lucide-react";
+import { ArrowLeft, Dices, Gauge, HardDrive, Layers, Lock, MousePointerClick, Plus, Power, Settings as SettingsIcon, ShieldCheck, Star, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Browse } from "../bindings/Browse";
 import type { Health } from "../bindings/Health";
+import type { ItemsMode } from "../bindings/ItemsMode";
+import type { Preferences } from "../bindings/Preferences";
 import type { Status } from "../bindings/Status";
 import type { View } from "../bindings/View";
 import type { What } from "../bindings/What";
-import { useWindowSize } from "../frame";
+import { useMedia, useWindowSize } from "../frame";
 import { asError, call, changePreferences } from "../ipc";
 import { Button, Confirm, Dialog, IconButton, Panel, useCopy, useToast } from "../ui";
 import { type Actions, burnOf, ItemActions, PARTS } from "./actions";
@@ -17,32 +19,30 @@ import { type Command, CommandBar } from "./CommandBar";
 import { Detail } from "./Detail";
 import { Editor } from "./Editor";
 import { Generator } from "./Generator";
-import { Hub } from "./Hub";
-import { Items } from "./Items";
-import { Places } from "./Places";
-import { Rail, type Stop } from "./Rail";
+import { Dashboard } from "./Dashboard";
+import { Items, titleOf } from "./Items";
+import { KINDS, Security } from "./Security";
+import { type Place, Sidebar, type Stop } from "./Sidebar";
+import { recent } from "./sort";
 import { type Section, Settings } from "./Settings";
-import { sameView } from "./types";
 
-type Shown = { kind: "item"; id: string | null } | { kind: "edit"; id: string | null } | { kind: "settings" } | { kind: "backups" };
-/** The hub has a first page of its own. */
-type Place = View | { kind: "home" };
+type Shown = { kind: "item"; id: string | null } | { kind: "edit"; id: string | null } | { kind: "settings" } | { kind: "backups" } | { kind: "generator" } | { kind: "security" } | { kind: "dashboard" };
 
 const ALL: View = { kind: "all" };
 /** How long the panels take to arrive after unlocking. */
 const ARRIVAL = 900;
+const NARROWEST = 68, WIDEST = 136;
 
 export function Vault({ status, refresh }: { status: Status; refresh: () => Promise<void> }) {
-  const { layout, hub_list } = status.preferences;
-  const [place, setPlace] = useState<Place>(() => (layout === "hub" ? { kind: "home" } : ALL));
+  const { sidebar, views, density, list_width, widgets } = status.preferences;
+  const [place, setPlace] = useState<Place>(ALL);
   const [text, setText] = useState("");
   const [browse, setBrowse] = useState<Browse | null>(null);
-  const [shown, setShown] = useState<Shown>({ kind: "item", id: null });
+  const [shown, setShown] = useState<Shown>({ kind: "dashboard" });
   const [section, setSection] = useState<Section>("look");
   const [unsaved, setUnsaved] = useState(false);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [overlay, setOverlay] = useState<"generator" | "commands" | null>(null);
-  const [places, setPlaces] = useState(false);
   const [changes, setChanges] = useState(0);
   /** Newest first, and only until the vault locks. */
   const [used, setUsed] = useState<string[]>([]);
@@ -53,9 +53,11 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
   const { health, counted } = useHealth(changes);
   useWindowSize(null);
 
-  const home = layout === "hub" && place.kind === "home";
-  const view = place.kind === "home" ? ALL : place;
-  const mode = layout === "hub" ? hub_list : layout;
+  const page = shown.kind === "item" || shown.kind === "edit" ? "vault" : shown.kind;
+  const home = page !== "vault";
+  const view = place.kind === "recent" ? ALL : place;
+  const mode: ItemsMode = views[place.kind] ?? "split";
+  const prefer = (part: Partial<Preferences>) => void changePreferences(part).then(refresh, (error) => toast(asError(error).message));
 
   useEffect(() => {
     const timer = setTimeout(() => setArriving(false), ARRIVAL);
@@ -63,7 +65,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
   }, []);
   useEffect(() => {
     let current = true;
-    call("browse", { query: { view, text: home ? "" : text } }).then(
+    call("browse", { query: { view: home ? ALL : view, text: home ? "" : text } }).then(
       (found) => current && setBrowse(found),
       (error) => toast(asError(error).message),
     );
@@ -96,7 +98,6 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
   const show = (next: Shown) => leave(() => {
     setUnsaved(false);
     setShown(next);
-    setPlaces(false);
   });
   /** Called after an item is moved or deleted. By then the user may have opened something else. */
   const closeItem = (id: string) =>
@@ -105,10 +106,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
     setUnsaved(false);
     setPlace(next);
     setText("");
-    setShown((shown) => (next.kind !== "home" && place.kind !== "home" && sameView(next, place) && shown.kind === "item"
-      ? shown
-      : { kind: "item", id: null }));
-    setPlaces(false);
+    setShown({ kind: "item", id: null });
   });
   const settings = (section: Section) => {
     setSection(section);
@@ -118,7 +116,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
   const quit = () => leave(() => void call("quit"));
   const use = (id: string) => setUsed((used) => [id, ...used.filter((other) => other !== id)].slice(0, 20));
 
-  const latest = useRef<Actions>({ open: () => {}, copy: () => {} });
+  const latest = useRef<Omit<Actions, "changed">>({ open: () => {}, copy: () => {} });
   latest.current = {
     open: (id) => {
       use(id);
@@ -132,33 +130,24 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
   const actions = useMemo<Actions>(() => ({
     open: (id) => latest.current.open(id),
     copy: (id, title, what) => latest.current.copy(id, title, what),
-  }), []);
+    changed,
+  }), [changed]);
 
   const go = (stop: Stop) => {
-    switch (stop) {
-      case "places": return setPlaces(!places);
-      case "generator": return setOverlay("generator");
-      case "backups": return show({ kind: "backups" });
-      case "settings": return shown.kind === "settings" ? show({ kind: "item", id: null }) : settings("look");
-      default: return choose({ kind: stop });
-    }
+    if (stop === "vault") return choose(place);
+    if (stop === "settings") return settings("look");
+    show({ kind: stop });
   };
-  const here: Stop | null = shown.kind === "settings" || shown.kind === "backups"
-    ? shown.kind
-    : place.kind === "home" || place.kind === "all" || place.kind === "favourites" || place.kind === "trash"
-    ? place.kind
-    : ["folder", "tag", "type"].includes(place.kind)
-    ? "places"
-    : null;
 
   const commands: Command[] = [
     { name: "Lock the vault", icon: Lock, keys: "Ctrl+L", run: lock },
     { name: "New item", icon: Plus, keys: "Ctrl+N", run: () => show({ kind: "edit", id: null }) },
-    { name: "Open the generator", icon: Dices, keys: "Ctrl+G", run: () => setOverlay("generator") },
-    ...(layout === "hub" ? [{ name: "Go home", icon: House, run: () => go("home") }] : []),
-    { name: "Show all items", icon: Layers, run: () => go("all") },
-    { name: "Show favourites", icon: Star, run: () => go("favourites") },
-    { name: "Show Trash", icon: Trash2, run: () => go("trash") },
+    { name: "Open the generator", icon: Dices, keys: "Ctrl+G", run: () => show({ kind: "generator" }) },
+    { name: "Go to the dashboard", icon: Gauge, run: () => go("dashboard") },
+    { name: "Open the Security Centre", icon: ShieldCheck, run: () => go("security") },
+    { name: "Show all items", icon: Layers, run: () => choose(ALL) },
+    { name: "Show favourites", icon: Star, run: () => choose({ kind: "favourites" }) },
+    { name: "Show Trash", icon: Trash2, run: () => choose({ kind: "trash" }) },
     { name: "Open backups", icon: HardDrive, run: () => go("backups") },
     { name: "Open settings", icon: SettingsIcon, keys: "Ctrl+,", run: () => settings("look") },
     { name: "Quit Yaksha", icon: Power, keys: "Ctrl+Q", run: quit },
@@ -174,8 +163,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
     const dialog = !!document.querySelector("dialog[open]");
     const writing = event.target instanceof Element && event.target.matches("input:not([type=radio], [type=checkbox]), textarea, select");
     if (event.key === "Escape" && !dialog) {
-      if (places) setPlaces(false);
-      else if (shown.kind === "item" && shown.id) show({ kind: "item", id: null });
+      if (shown.kind === "item" && shown.id) show({ kind: "item", id: null });
       return;
     }
     if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
@@ -199,11 +187,11 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
     const acts: Record<string, () => void> = event.shiftKey ? { u: () => copyPart("website") } : {
       k: () => setOverlay("commands"),
       f: () => {
-        if (home || shown.kind === "settings" || shown.kind === "backups") choose(ALL);
+        if (home) choose(ALL);
         requestAnimationFrame(() => requestAnimationFrame(() => filter.current?.focus()));
       },
       n: () => show({ kind: "edit", id: null }),
-      g: () => setOverlay("generator"),
+      g: () => show({ kind: "generator" }),
       q: quit,
       ",": () => settings("look"),
       // While writing, or with text selected, copying means that text.
@@ -222,39 +210,45 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
   }, []);
 
   const inItem = shown.kind === "edit" || (shown.kind === "item" && shown.id !== null);
-  const openItem = shown.kind === "item" ? browse?.rows.find((row) => row.id === shown.id) : undefined;
   const empty = !!browse && browse.counts.all + browse.counts.trash === 0;
   const create = () => show({ kind: "edit", id: null });
+  const compact = useMedia("(max-width: 60rem)") || sidebar === "compact";
+  const recents = place.kind === "recent" && browse ? { ...browse, rows: recent(browse.rows, used, 30) } : browse;
+  const findings = health ? KINDS.filter((kind) => kind !== "old").reduce((sum, kind) => sum + health[kind], 0) : 0;
+  const mayList = mode === "split" || !inItem;
   return (
     <ItemActions value={actions}>
-      <div className={`vault ${arriving ? "arriving" : ""}`} data-tauri-drag-region>
-        {arriving && <i className="ring" aria-hidden />}
-        <Rail current={here} home={layout === "hub"} placesOpen={places} go={go} alarm={!!status.backup.problem} />
-        <Bar item={openItem} ask={() => setOverlay("commands")} create={create} lock={lock}
-          lockAfter={status.preferences.lock_after} unsaved={unsaved} />
+      <div className={`vault ${arriving ? "arriving" : ""} ${compact ? "narrow-side" : ""}`}>
+        <Sidebar current={page} place={place} browse={browse} compact={compact} setCompact={(compact) => prefer({ sidebar: compact ? "compact" : "full" })} shut={status.preferences.explorer_shut} setShut={(explorer_shut) => prefer({ explorer_shut })}
+          go={go} choose={choose} changed={changed} findings={findings} alarm={!!status.backup.problem} />
+        <Bar ask={() => setOverlay("commands")} create={create} lock={lock} lockAfter={status.preferences.lock_after} unsaved={unsaved} />
         <div className="body">
-          {places && <Places browse={browse} view={place.kind === "home" ? null : place} choose={choose} changed={changed} close={() => setPlaces(false)} />}
           {shown.kind === "settings" ? (
             <Settings status={status} refresh={refresh} section={section} setSection={setSection} />
           ) : shown.kind === "backups" ? (
             <Backups status={status} refresh={refresh} changed={changed} />
+          ) : shown.kind === "security" ? (
+            <Security status={status} browse={browse} health={health} choose={choose} settings={settings} backups={() => go("backups")} />
+          ) : shown.kind === "dashboard" ? (
+            browse && (empty ? <Welcome create={create} /> : <Dashboard status={status} browse={browse} health={health} used={used} choose={choose} go={go} create={create} lock={lock} refresh={refresh}
+              widgets={widgets} setWidgets={(widgets) => prefer({ widgets })} />)
+          ) : shown.kind === "generator" ? (
+            <main className="gen-page page">
+              <header className="page-head"><div><h1>Password generator</h1><p className="muted">Made on this computer, and kept nowhere unless you save it.</p></div></header>
+              <Panel inside="gen-inside"><Generator /></Panel>
+            </main>
           ) : (
-            <main className={`work ${home ? "home" : mode} ${inItem ? "in-item" : ""} ${shown.kind === "edit" ? "editing" : ""} set`}>
-              {empty && !inItem ? <Welcome create={create} /> : home
-                ? browse && <Hub browse={browse} status={status} health={health} used={used} choose={choose} openBackups={() => go("backups")} refresh={refresh} />
-                : (
-                  <Items browse={browse} view={view} mode={mode} text={text} setText={setText} filterRef={filter}
-                    selected={shown.id} hubList={layout === "hub" ? {
-                      value: hub_list,
-                      change: (hub_list) => void changePreferences({ hub_list })
-                        .then(refresh, (error) => toast(asError(error).message)),
-                    } : undefined} />
-                )}
-              {(inItem || (mode === "focus" && !home && !empty)) && (
-                <Panel className="detail" inside="detail-inside" aria-label="Item">
+            <main className={`work ${mode} ${inItem ? "in-item" : ""} ${mayList ? "" : "beside-item"}`} style={{ "--list": `${list_width / 4}rem` } as React.CSSProperties}>
+              {empty && !inItem ? <Welcome create={create} /> : (
+                <Items browse={recents} view={view} title={place.kind === "recent" ? "Recently used" : titleOf(view, browse)} mode={mode} density={density} text={text} setText={setText} filterRef={filter}
+                  selected={shown.id} setMode={(mode) => prefer({ views: { ...views, [place.kind]: mode } })} />
+              )}
+              {mode === "split" && !empty && <Divider width={list_width} set={(list_width) => prefer({ list_width })} />}
+              {(inItem || (mode === "split" && !empty)) && (
+                <Panel as="div" className="detail" inside="detail-inside" aria-label="Item">
                   {shown.kind === "item" && shown.id && (
                     <>
-                      <IconButton className="bare close" icon={X} label="Close item" onClick={() => show({ kind: "item", id: null })} />
+                      {mode !== "split" && <IconButton className="bare close" icon={X} label="Close item" onClick={() => show({ kind: "item", id: null })} />}
                       <Button className="back" kind="link" icon={ArrowLeft} onClick={() => show({ kind: "item", id: null })}>Back to the list</Button>
                     </>
                   )}
@@ -271,7 +265,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
                       hideAfter={status.preferences.hide_secrets_after} changed={changed}
                       edit={() => show({ kind: "edit", id: shown.id })} close={closeItem} />
                   ) : (
-                    <div className="empty"><h1>No item selected</h1><p className="muted">Choose one from the list, or press Ctrl+K to find it.</p></div>
+                    <div className="empty"><MousePointerClick size={28} aria-hidden /><h2>No item selected</h2><p className="muted">Choose one from the list, or press <kbd>Ctrl K</kbd> to find it.</p></div>
                   )}
                 </Panel>
               )}
@@ -288,6 +282,30 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
         {status.older_file && <OlderFile refresh={refresh} />}
       </div>
     </ItemActions>
+  );
+}
+
+/** Between list and item. Drag it, or use the arrow keys. Widths are in quarters of a rem, as the settings keep them. */
+function Divider({ width, set }: { width: number; set: (width: number) => void }) {
+  const line = useRef<HTMLDivElement>(null);
+  const within = (width: number) => Math.round(Math.max(NARROWEST, Math.min(WIDEST, width)));
+  const apply = (width: number) => line.current?.parentElement?.style.setProperty("--list", `${width / 4}rem`);
+  return (
+    <div ref={line} className="divider" role="separator" aria-orientation="vertical" aria-label="Width of the list" aria-valuemin={NARROWEST} aria-valuemax={WIDEST} aria-valuenow={width} tabIndex={0}
+      onKeyDown={(event) => {
+        const step = { ArrowLeft: -4, ArrowRight: 4 }[event.key];
+        if (step) set(within(width + step));
+      }}
+      onPointerDown={(event) => {
+        const element = event.currentTarget, rem = parseFloat(getComputedStyle(document.documentElement).fontSize), from = event.clientX;
+        element.setPointerCapture(event.pointerId);
+        let now = width;
+        element.onpointermove = (move) => apply(now = within(width + ((move.clientX - from) / rem) * 4));
+        element.onpointerup = () => {
+          element.onpointermove = element.onpointerup = null;
+          set(now);
+        };
+      }} />
   );
 }
 

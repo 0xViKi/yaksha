@@ -35,7 +35,7 @@ export function LockControl({ lock, lockAfter, unsaved }: { lock: () => void; lo
     };
   }, [step]);
   const share = typeof left === "number" && lockAfter ? Math.min(1, left / lockAfter) : 1;
-  useEffect(() => button.current?.style.setProperty("--left", `${share * 100}%`), [share]);
+  useEffect(() => void button.current?.style.setProperty("--left", `${share * 100}%`), [share]);
   return (
     <div className={`lock-control ${soon && unsaved ? "wide" : ""}`}>
       <button ref={button} type="button" className="visor" aria-label="Lock now (Ctrl+L). The vault is unlocked." title="Ctrl+L" onClick={lock}>
@@ -51,7 +51,7 @@ export function LockControl({ lock, lockAfter, unsaved }: { lock: () => void; lo
       {/* Not a part of the button, or its name would be read again every second. */}
       <span className="clock">
         <LockOpen size={14} aria-hidden />
-        {left === null && "No time limit"}
+        {left === null && "No limit"}
         {typeof left === "number" && <><span className="only-heard">Locks by itself in </span>{clockOf(left)}</>}
         {soon && unsaved && <b>Save now</b>}
       </span>

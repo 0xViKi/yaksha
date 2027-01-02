@@ -6,6 +6,7 @@ import type { FolderView } from "../bindings/FolderView";
 import type { ItemView } from "../bindings/ItemView";
 import { count, day, halves } from "../format";
 import { asError, call } from "../ipc";
+import { Resolved } from "../motion";
 import { Button, Check, Dialog, Form, IconButton, Message, PasswordField, StrengthMeter, useAction, useCopy, useToast } from "../ui";
 import { ItemIcon } from "./actions";
 import { History } from "./History";
@@ -160,7 +161,7 @@ function ConcealedRow({ item, index, label, hideAfter }: { item: ItemView; index
   return (
     <FieldRow label={label} value={shown === null
       ? <span className="dots" role="img" aria-label="Hidden">••••••••••••</span>
-      : <span className="shown-secret">{shown}</span>}>
+      : <Resolved text={shown} />}>
       <IconButton icon={ALargeSmall} label={`Show ${label.toLowerCase()} in large type`} onClick={() => void reveal(setLarge)} />
       <IconButton icon={shown === null ? Eye : EyeOff} label={`${shown === null ? "Show" : "Hide"} ${label.toLowerCase()}`}
         onClick={() => void (shown === null ? reveal(setShown) : setShown(null))} />

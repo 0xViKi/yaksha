@@ -284,10 +284,23 @@ fn settings_from_before_the_new_look_still_load() {
     let mut old: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     let preferences = old["preferences"].as_object_mut().unwrap();
-    for new in
-        ["accent", "panels", "buttons", "logo", "dimming", "layout", "hub_list", "normal_window"]
-    {
+    for new in [
+        "light_from",
+        "light_to",
+        "accent",
+        "density",
+        "sidebar",
+        "explorer_shut",
+        "views",
+        "list_width",
+        "widgets",
+        "normal_window",
+    ] {
         assert!(preferences.remove(new).is_some(), "{new}");
+    }
+    // What the look before this one wrote.
+    for (gone, value) in [("accent", "violet"), ("panels", "neon"), ("layout", "focus")] {
+        preferences.insert(gone.into(), value.into());
     }
     preferences.insert("lock_after".into(), 60.into());
     old.as_object_mut().unwrap().remove("window");
@@ -297,6 +310,41 @@ fn settings_from_before_the_new_look_still_load() {
     let defaults = yaksha_app::Preferences::default();
     assert_eq!(*app.preferences(), yaksha_app::Preferences { lock_after: Some(60), ..defaults });
     assert_eq!(app.window_size(), yaksha_app::WindowSize::default());
+}
+
+#[test]
+fn only_choices_that_the_page_offers_are_kept() {
+    use yaksha_app::{ExplorerPart, ItemsMode, PlaceKind, Preferences, Widget, WidgetKind};
+    let home = Home::new();
+    let (mut app, _) = home.with_vault();
+    let usual = Preferences::default;
+    let widget = |size| Widget { id: WidgetKind::Health, size };
+    let good = Preferences {
+        light_from: "22:30".into(),
+        light_to: "06:05".into(),
+        explorer_shut: vec![ExplorerPart::All, ExplorerPart::Folders],
+        list_width: 136,
+        views: [(PlaceKind::Folder, ItemsMode::Grid)].into(),
+        widgets: vec![widget(3)],
+        ..usual()
+    };
+    app.update_preferences(good.clone()).unwrap();
+    for bad in [
+        Preferences { light_from: "24:00".into(), ..usual() },
+        Preferences { light_to: "7:00".into(), ..usual() },
+        Preferences { light_to: "+7:00".into(), ..usual() },
+        Preferences { light_to: String::new(), ..usual() },
+        Preferences { explorer_shut: vec![ExplorerPart::All; 2], ..usual() },
+        Preferences { list_width: 0, ..usual() },
+        Preferences { widgets: vec![widget(0)], ..usual() },
+        Preferences { widgets: vec![widget(4)], ..usual() },
+        Preferences { widgets: vec![widget(1), widget(2)], ..usual() },
+    ] {
+        assert_eq!(code(app.update_preferences(bad)), Code::Invalid);
+    }
+    assert_eq!(*app.preferences(), good);
+    drop(app);
+    assert_eq!(*home.start().preferences(), good);
 }
 
 #[test]

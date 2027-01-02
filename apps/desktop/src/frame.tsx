@@ -16,7 +16,7 @@ export function Frame({ preferences, children }: { preferences: Preferences | un
   return <Framed value={solid || !!preferences?.normal_window || !!preferences?.solid_panels}>{children}</Framed>;
 }
 
-function useMedia(query: string): boolean {
+export function useMedia(query: string): boolean {
   const [matches, setMatches] = useState(() => matchMedia(query).matches);
   useEffect(() => {
     const media = matchMedia(query);

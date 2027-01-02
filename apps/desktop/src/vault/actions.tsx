@@ -1,18 +1,20 @@
 // What can be done with an item from anywhere: open it, and copy a part of it.
-import { Globe, KeyRound, Timer, type LucideIcon, User } from "lucide-react";
+import { Check as Tick, Globe, KeyRound, Timer, type LucideIcon, User } from "lucide-react";
 import { createContext, useContext } from "react";
 
 import type { Row } from "../bindings/Row";
 import type { What } from "../bindings/What";
-import { Fuse } from "../ui";
+import { Fuse, useBurning } from "../ui";
 import { typeOf } from "./types";
 
 export type Actions = {
+  /** Reads the lists again, after an item was changed from one of them. */
+  changed: () => void;
   open: (id: string) => void;
   copy: (id: string, title: string, what: What) => void;
 };
 
-export const ItemActions = createContext<Actions>({ open: () => {}, copy: () => {} });
+export const ItemActions = createContext<Actions>({ changed: () => {}, open: () => {}, copy: () => {} });
 export const useItemActions = () => useContext(ItemActions);
 
 export const PARTS: Record<What, { name: string; icon: LucideIcon; keys: string; has: (row: Row) => boolean }> = {
@@ -31,15 +33,16 @@ export function CopyButtons(
   { row, parts = EVERY, named, tabIndex, bar }: { row: Row; parts?: What[]; named?: boolean; tabIndex?: number; bar?: boolean },
 ) {
   const { copy } = useItemActions();
+  const burning = useBurning();
   return (
     <div className={`copy-buttons ${named ? "named" : ""}`}>
       {parts.filter((what) => PARTS[what].has(row)).map((what) => {
         const { name, icon: Icon, keys } = PARTS[what];
         const label = bar ? `Copy ${name.toLowerCase()} (${keys})` : `Copy ${name.toLowerCase()} of ${row.title}`;
         return (
-          <button key={what} type="button" className="copy-button" aria-label={label} title={bar ? label : `Copy ${name.toLowerCase()}`}
+          <button key={what} type="button" className={`copy-button ${burning === burnOf(row.id, what) ? "copied" : ""}`} aria-label={label} title={bar ? label : `Copy ${name.toLowerCase()}`}
             tabIndex={tabIndex} onClick={() => copy(row.id, row.title, what)}>
-            <Icon size={20} aria-hidden />
+            <Icon size={20} aria-hidden /><Tick className="tick" size={20} aria-hidden />
             {named && <span>{name}</span>}
             <Fuse what={burnOf(row.id, what)} />
           </button>

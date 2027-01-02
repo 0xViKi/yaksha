@@ -37,8 +37,8 @@ pub use one_time::CodeView;
 pub use places::{LookJob, Looked, Place, SetupPlaces, SheetRisk};
 pub use send::{CheckJob, CheckView, Found, PlaceCheck, PlaceProblem, SendJob, Sent};
 pub use settings::{
-    Accent, Buttons, HistoryNotice, HubList, Layout, LogoStyle, Panels, PlaceWarning, Preferences,
-    Theme, WindowSize,
+    Accent, Density, ExplorerPart, HistoryNotice, ItemsMode, PlaceKind, PlaceWarning, Preferences,
+    SidebarWidth, Theme, Widget, WidgetKind, WindowSize,
 };
 pub use view::{
     Browse, Counts, Draft, DraftField, FieldView, FolderView, Health, ItemView, Query, Row, Saved,
