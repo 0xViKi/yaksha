@@ -90,7 +90,7 @@ the real app on Linux, in `apps/desktop/e2e`.
 | [ ] | Lock the vault from the popup, then quit the app. Pass: the icon closes its eyes, then turns grey, and the bar is gone at once. | `extension.test.mjs`, without the icon | | | |
 | [ ] | Use the bar with the keyboard (Alt+Shift+Y) and a screen reader. Pass: every control says what it does. | The keys: `extension.test.mjs`. A screen reader: no | | | |
 | [ ] | On a website where nothing is found, press Find fields in the popup, then Choose, and click the fields. Pass: after a reload the bar offers your login, and fills the fields you clicked. | `extension.test.mjs` | | | |
-| [ ] | On a page for a new account, press Generator in the popup, then Save and fill in the app. Pass: both password fields are filled, and the login is in the vault. | `extension.test.mjs` | | | |
+| [ ] | On a page for a new account, press Generator in the popup, with the vault open and with it locked. Pass: a small window opens, the main one stays as it is, the password is gone 10 seconds after your last press or key, and nothing of it is in the clipboard history. Save and fill puts it in the vault and in both password fields. | `quick.test.mjs`, `extension.test.mjs`. Clipboard history: no | | | |
 | [ ] | Turn on two-factor codes for a test account on a real website. Pass: the bar offers to add the codes while the QR code is in view, and the website accepts the next code. | On made-up pages, in Chromium and Firefox | | | |
 | [ ] | Open another part of a website, such as `accounts.` in front of its name. Pass: nothing is filled until you agree in the app. | `extension.test.mjs` | | | |
 | [ ] | Print the recovery key. Pass: only the key sheet is printed, and it is readable. | No | | | |

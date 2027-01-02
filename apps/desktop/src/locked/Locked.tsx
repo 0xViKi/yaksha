@@ -30,7 +30,13 @@ const lessMotion = () =>
 export const AFTER_LOCK = "after-lock";
 
 export function Locked(
-  { status, startKey, refresh }: { status: Status; startKey: string; refresh: () => Promise<void> },
+  { status, startKey = "", only, refresh }: {
+    status: Status;
+    startKey?: string;
+    /** Nothing but unlocking, in the generator's window. */
+    only?: boolean;
+    refresh: () => Promise<void>;
+  },
 ) {
   const [after] = useState(() => sessionStorage.getItem(AFTER_LOCK));
   const [place, setPlace] = useState<"unlock" | "recover" | "restore" | "create">(() => {
@@ -57,7 +63,7 @@ export function Locked(
   }
   return (
     <Scene title="Vault locked" icon={<Lock size={20} aria-hidden />} guardian opening={opening} failed={error?.code === "wrong_password"}>
-      <NoticeText notice={status.notice} />
+      {only ? <p>Unlock it to make a new password for your browser.</p> : <NoticeText notice={status.notice} />}
       <Form onSubmit={() => run(async () => {
         try {
           await call("unlock", { password });
@@ -81,14 +87,14 @@ export function Locked(
         {errorMessage}
         <div className="actions">
           <Button kind="primary" type="submit" icon={LockOpen} busy={busy} disabled={blocked || !password}>Unlock</Button>
-          <Button kind="link" onClick={() => setPlace("recover")}>Forgot your password?</Button>
+          {!only && <Button kind="link" onClick={() => setPlace("recover")}>Forgot your password?</Button>}
         </div>
       </Form>
       <p className="quiet">
         {vault && status.vaults.length === 1 && <>“{vault.name}” is</>}
         {vault && status.vaults.length > 1 && "Your vaults are"} stored on this computer and open offline.
       </p>
-      <details className="more" open={error?.code === "missing_file" || error?.code === "damaged"}>
+      {!only && <details className="more" open={error?.code === "missing_file" || error?.code === "damaged"}>
         <summary>More choices</summary>
         <div className="links">
           <Button kind="link" onClick={() => setPlace("restore")}>Restore a backup</Button>
@@ -98,7 +104,7 @@ export function Locked(
           <Button kind="link" onClick={() => setPlace("create")}>Create a new vault</Button>
           <Button kind="link" onClick={() => setForgetting(true)}>Remove from this list</Button>
         </div>
-      </details>
+      </details>}
       {forgetting && vault && (
         <Confirm title="Remove from the list?" yes="Remove"
           text={<>“{vault.name}” leaves this list, but its file stays at <span className="path">{vault.location}</span></>}

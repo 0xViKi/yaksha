@@ -15,7 +15,7 @@ import { useGlide } from "../motion";
 import { Button, IconButton, Panel, useBurning, useCopy, useToast } from "../ui";
 import { CopyButtons, OpenButton } from "./actions";
 import { HealthBar, KINDS, Timeline, TROUBLES, useEvents } from "./Security";
-import { Coloured } from "./Generator";
+import { Letters } from "./Generator";
 import { recent } from "./sort";
 import type { Place, Stop } from "./Sidebar";
 import { type ItemType, TYPES } from "./types";
@@ -167,12 +167,11 @@ function Quick({ create, go, lock, refresh }: Props) {
 const Activity = ({ browse, status }: Props) => <Timeline events={useEvents(browse.rows, status.backup.last)} most={5} />;
 
 /** Characters that are easy to take for one another. */
-const ALIKE = "il1o0";
 /** Three ways to be strong: for a browser to fill, to remember, and to type on another device. */
 const SHORT: [string, string, GeneratorOptions][] = [
-  ["Strongest", "20 characters", { mode: "characters", length: 20, groups: ["lower", "upper", "digits", "symbols"], own: "", never: "" }],
+  ["Strongest", "20 characters", { mode: "characters", length: 20, groups: ["lower", "upper", "digits", "symbols"], own: "", never: "", look: false, every: true }],
   ["Easy to remember", "6 words", { mode: "words", words: 6, own: [], separator: "-", letters: "lower", number: false }],
-  ["Easy to type", "No look-alikes", { mode: "characters", length: 18, groups: ["lower", "digits"], own: "", never: ALIKE }],
+  ["Easy to type", "No look-alikes", { mode: "characters", length: 18, groups: ["lower", "digits"], own: "", never: "", look: true, every: true }],
 ];
 function Short({ again }: { again: number }) {
   const [made, setMade] = useState<Generated[]>([]);
@@ -187,7 +186,7 @@ function Short({ again }: { again: number }) {
         return (
           <li key={name}>
             <p><strong>{name}</strong><small>{about}</small><small className="bits">{made[i]?.bits ?? 0} bits</small></p>
-            <output key={text} className="secret" aria-label={name}><Coloured text={text} plain={i === 1} /></output>
+            <output key={text} className="secret" aria-label={name}><Letters text={text} plain={i === 1} /></output>
             <IconButton className={`bare ${copied ? "done" : ""}`} icon={copied ? Tick : Copy} label={copied ? "Copied" : `Copy, ${name.toLowerCase()}`} disabled={!text} onClick={() => copy("Password", () => call("copy_text", { text }), `short-${i}`)} />
           </li>
         );

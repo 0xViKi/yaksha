@@ -8,7 +8,7 @@ use data_encoding::BASE64;
 use qrcode::QrCode;
 
 use common::{Home, PASSWORD, field, login};
-use yaksha_app::{App, Connection, LockReason, Outcome, Preferences, WishKind};
+use yaksha_app::{App, Connection, LockReason, Outcome, Preferences, Query, View, WishKind};
 use yaksha_browser::{Ask, Event, Kinship, Login, Places, Refusal, Reply, State};
 
 const NOW: i64 = 1_800_000_000;
@@ -467,7 +467,7 @@ fn a_related_address_is_added_only_in_the_window() {
         (Some("accounts.example.com"), "example.com")
     );
     assert!(app.use_here(wish.number + 1).is_err());
-    assert!(app.make_login(wish.number, String::new(), "x".to_owned().into()).is_err());
+    assert!(app.make_login(wish.number, "", String::new(), "x".to_owned().into()).is_err());
     app.use_here(wish.number).unwrap();
     assert!(app.status().wish.is_none() && app.use_here(wish.number).is_err());
     let news = app.browser_news(NOW);
@@ -488,15 +488,15 @@ fn a_new_login_from_the_generator() {
     let (browser, _) = allowed(&mut app);
     let url = Some("https://www.trains.example:8443".to_owned());
     let ask = Ask::Generate { url, username: " mara\u{202e}".into() };
-    assert!(matches!(app.browser_ask(browser, ask, NOW), Outcome::Show(_)));
+    assert!(matches!(app.browser_ask(browser, ask, NOW), Outcome::Generator(_)));
     let wish = app.status().wish.unwrap();
     assert_eq!(
         (wish.site.as_deref(), wish.username.as_str()),
         (Some("trains.example:8443"), "mara")
     );
-    assert!(app.make_login(wish.number, "mara".into(), String::new().into()).is_err());
+    assert!(app.make_login(wish.number, "", "mara".into(), String::new().into()).is_err());
     assert!(app.status().wish.is_some(), "still there for another try");
-    app.make_login(wish.number, "mara".into(), "made".to_owned().into()).unwrap();
+    app.make_login(wish.number, "", "mara".into(), "made".to_owned().into()).unwrap();
     let news = app.browser_news(NOW);
     let made = news.into_iter().find_map(|(_, event)| match event {
         Event::Made { url, login } => Some((url, login)),
@@ -509,9 +509,44 @@ fn a_new_login_from_the_generator() {
     let ask = Ask::Generate { url: Some("file:///a".into()), username: String::new() };
     assert!(matches!(app.browser_ask(browser, ask, NOW), Outcome::Refuse(_)));
     let ask = Ask::Generate { url: None, username: String::new() };
-    assert!(matches!(app.browser_ask(browser, ask, NOW), Outcome::Show(_)));
+    assert!(matches!(app.browser_ask(browser, ask, NOW), Outcome::Generator(_)));
+    let wish = app.status().wish.unwrap();
+    assert!(wish.site.is_none());
+    assert!(app.make_login(wish.number, " ", "".into(), "made".to_owned().into()).is_err());
+    app.make_login(wish.number, "Router", "admin".into(), "made".to_owned().into()).unwrap();
+    assert!(!app.generator_wanted());
+    let news = app.browser_news(NOW);
+    assert!(!news.iter().any(|(_, event)| matches!(event, Event::Made { .. })), "nothing to fill");
+    let found = app.browse(&Query { view: View::All, text: "Router".into() }).unwrap().rows;
+    let item = app.item(&found[0].id, None).unwrap();
+    assert_eq!((found.len(), item.username.as_str(), item.urls.len()), (1, "admin", 0));
+
+    let ask = || Ask::Generate { url: None, username: String::new() };
+    app.browser_ask(browser, ask(), NOW);
+    app.close_generator();
+    assert!(app.status().wish.is_none());
+    app.browser_ask(browser, ask(), NOW);
     app.browser_gone(browser);
-    assert!(app.status().wish.is_none(), "the browser is gone");
+    assert!(!app.generator_wanted(), "the browser is gone");
+}
+
+#[test]
+fn the_generator_waits_for_the_master_password() {
+    let home = Home::new();
+    let (mut app, _) = home.with_vault();
+    let (browser, _) = allowed(&mut app);
+    let stranger = app.browser_connected();
+    app.lock(LockReason::User);
+    let ask = || Ask::Generate { url: Some(PAGE.into()), username: "mara".into() };
+    assert!(matches!(app.browser_ask(stranger, ask(), NOW), Outcome::Refuse(_)), "not allowed");
+    assert!(!app.generator_wanted());
+    assert!(matches!(app.browser_ask(browser, ask(), NOW), Outcome::Generator(_)));
+    assert!(app.generator_wanted());
+    assert!(app.status().wish.is_none(), "the locked window says nothing about it");
+    app.unlock(PASSWORD).unwrap();
+    assert_eq!(app.status().wish.unwrap().username, "mara");
+    app.lock(LockReason::User);
+    assert!(!app.generator_wanted(), "forgotten with the lock");
 }
 
 /// A picture of a QR code as the extension sends it.

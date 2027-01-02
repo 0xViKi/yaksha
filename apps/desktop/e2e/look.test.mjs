@@ -111,7 +111,7 @@ test("the window, the dashboard and the vault", async (t) => {
     const before = await made();
     assert.equal(before[0].length, 20);
     assert.match(before[1], /^([a-z]+-){5}[a-z]+$/);
-    assert.match(before[2], /^[a-hjkmnp-z2-9]{18}$/);
+    assert.match(before[2], /^[a-km-z3479]{18}$/);
     await app.press("Make three others");
     await app.wait(async () => (await made()).every((text, i) => text && text !== before[i]), 5000, "they stay the same");
     const [, words] = await made();

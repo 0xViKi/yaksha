@@ -108,6 +108,8 @@ pub enum Outcome {
     Refuse(Problem),
     /// Bring the window to the front, then answer.
     Show(Reply),
+    /// Open the generator's own window, then answer.
+    Generator(Reply),
     /// Lock the vault, then answer that it is done.
     Lock,
     /// Copy this, then answer how long it stays.
@@ -319,7 +321,9 @@ impl App {
         if matches!(ask, Ask::Lock {}) {
             return Ok(Outcome::Lock);
         }
-        if self.screen() != Screen::Open {
+        // The generator's window asks for the master password itself.
+        let waits = matches!(ask, Ask::Generate { .. }) && self.screen() == Screen::Locked;
+        if self.screen() != Screen::Open && !waits {
             return Err(problem(Refusal::Locked, "The vault is locked."));
         }
         Ok(match ask {
@@ -363,7 +367,7 @@ impl App {
             }
             Ask::Generate { url, username } => {
                 self.wish_login(from, url, &username)?;
-                Outcome::Show(Reply::Done {})
+                Outcome::Generator(Reply::Done {})
             }
             Ask::UseHere { url, login } => {
                 self.wish_use_here(from, url, &login, now)?;

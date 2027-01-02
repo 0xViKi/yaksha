@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use yaksha_crypto::random_bytes;
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 use crate::{AppError, page_types};
 
@@ -15,8 +15,8 @@ const SEED_WORDS: &str = include_str!("../data/bip39-english.txt");
 const OWN_WORDS: usize = 5;
 const OWN_WORD_LENGTH: usize = 30;
 const TYPED_CHARACTERS: usize = 200;
-/// Draws before giving up. Only choices that leave almost nothing of a group need so many.
-const TRIES: usize = 20_000;
+/// Characters that are easily taken for another one, on a screen or on paper.
+const LOOK_ALIKES: &str = "0O1lI|5S8B2Z6Gοκνρυχι×¦";
 
 page_types! {
     #[derive(Debug, Clone, Deserialize)]
@@ -29,6 +29,10 @@ page_types! {
             /// More characters to use.
             own: String,
             never: String,
+            /// Leaves out characters that look like another one.
+            look: bool,
+            /// Uses every chosen group at least once.
+            every: bool,
         },
         Words {
             /// Random ones. Own words come on top.
@@ -47,8 +51,14 @@ page_types! {
         Lower,
         Upper,
         Digits,
+        /// The ones that most websites take.
         Symbols,
-        Marks,
+        Logo,
+        Punct,
+        Quote,
+        Slash,
+        Math,
+        Brace,
         Latin,
         Greek,
         Currency,
@@ -86,14 +96,19 @@ page_types! {
 }
 
 impl Group {
-    /// No two groups share a character.
+    /// Only the symbols are also in other groups.
     const fn characters(self) -> &'static str {
         match self {
             Self::Lower => "abcdefghijklmnopqrstuvwxyz",
             Self::Upper => "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
             Self::Digits => "0123456789",
             Self::Symbols => "!#$%&*+-=?@^_~",
-            Self::Marks => "()[]{}<>/\\|.,:;'\"`",
+            Self::Logo => "#$%&@^`~",
+            Self::Punct => ".,:;",
+            Self::Quote => "\"'",
+            Self::Slash => "\\/|_-",
+            Self::Math => "<>*+!?=",
+            Self::Brace => "{[()]}",
             // The printable upper half of Latin-1, without the soft hyphen and what is currency.
             Self::Latin => {
                 "¡¦§¨©ª«¬®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ"
@@ -103,32 +118,32 @@ impl Group {
             Self::Space => " ",
         }
     }
-
-    /// Websites ask for these, so at least one of each chosen one is used. Forcing the others
-    /// into a short password would only make it more predictable.
-    const fn is_basic(self) -> bool {
-        matches!(self, Self::Lower | Self::Upper | Self::Digits | Self::Symbols)
-    }
 }
 
 pub fn generate(options: &GeneratorOptions) -> Result<Generated, AppError> {
     let (text, bits) = match options {
-        GeneratorOptions::Characters { length, groups, own, never } => {
-            if !(8..=128).contains(length) {
-                return Err(AppError::invalid("Choose from 8 to 128 characters."));
+        GeneratorOptions::Characters { length, groups, own, never, look, every } => {
+            if !(4..=128).contains(length) {
+                return Err(AppError::invalid("Choose from 4 to 128 characters."));
             }
             if [own, never].iter().any(|typed| typed.chars().count() > TYPED_CHARACTERS) {
                 return Err(AppError::invalid("Type up to 200 characters."));
             }
-            let (pool, basic) = pool(groups, own, never);
-            if pool.is_empty() {
-                return Err(AppError::invalid("Choose at least one group of characters."));
+            let never = format!("{never}{}", if *look { LOOK_ALIKES } else { "" });
+            let (groups, own) = pool(groups, own, &never);
+            if groups.is_empty() && own.is_empty() {
+                return Err(AppError::invalid("Choose at least one type of characters."));
             }
-            characters(*length, &pool, &basic)?
+            if *every && groups.len() > *length {
+                return Err(AppError::invalid(
+                    "It is too short for every chosen type. Make it longer, or choose fewer.",
+                ));
+            }
+            characters(*length, &groups, &own, *every)?
         }
         GeneratorOptions::Words { words: count, own, separator, letters, number } => {
-            if !(4..=20).contains(count) {
-                return Err(AppError::invalid("Choose from 4 to 20 words."));
+            if !(3..=20).contains(count) {
+                return Err(AppError::invalid("Choose from 3 to 20 words."));
             }
             if separator.chars().count() > 3 || separator.chars().any(char::is_control) {
                 return Err(AppError::invalid("Use a separator of up to 3 characters."));
@@ -160,26 +175,22 @@ pub fn generate(options: &GeneratorOptions) -> Result<Generated, AppError> {
     Ok(Generated { text, bits: bits as u32, strength })
 }
 
-/// Every character to draw from, once, and the basic groups that must each be used.
-fn pool(groups: &[Group], own: &str, never: &str) -> (Vec<char>, Vec<Vec<char>>) {
-    let (mut pool, mut basic) = (vec![], vec![]);
-    let usable = |c: &char| !never.contains(*c);
-    for (i, group) in groups.iter().enumerate() {
-        if groups[..i].contains(group) {
-            continue;
+/// What is left of each group, and of the own characters. Every character is there only once.
+fn pool(groups: &[Group], own: &str, never: &str) -> (Vec<Vec<char>>, Vec<char>) {
+    let mut seen: Vec<char> = never.chars().collect();
+    let mut fresh = |characters: &str| {
+        let mut found = vec![];
+        for c in characters.chars().filter(|c| !is_unseen(*c)) {
+            if !seen.contains(&c) {
+                seen.push(c);
+                found.push(c);
+            }
         }
-        let found: Vec<char> = group.characters().chars().filter(usable).collect();
-        pool.extend_from_slice(&found);
-        if group.is_basic() && !found.is_empty() {
-            basic.push(found);
-        }
-    }
-    for c in own.chars().filter(usable) {
-        if !is_unseen(c) && !pool.contains(&c) {
-            pool.push(c);
-        }
-    }
-    (pool, basic)
+        found
+    };
+    let groups = groups.iter().map(|group| fresh(group.characters()));
+    let groups: Vec<Vec<char>> = groups.filter(|found| !found.is_empty()).collect();
+    (groups, fresh(own))
 }
 
 /// Characters that cannot be seen, or only together with the one before them. Nobody could type
@@ -199,38 +210,67 @@ fn is_unseen(c: char) -> bool {
             | '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{10ffff}')
 }
 
-/// Draws whole passwords until one has every basic group, so that all of those are equally likely.
+/// Draws evenly from all passwords that are possible. With `every`, those are the ones with a
+/// character of each group.
 fn characters(
     length: usize,
-    pool: &[char],
-    basic: &[Vec<char>],
+    groups: &[Vec<char>],
+    own: &[char],
+    every: bool,
 ) -> Result<(Zeroizing<String>, f64), AppError> {
+    let needed = if every { groups } else { &[] };
+    let all: Vec<char> = groups.iter().flatten().chain(own).copied().collect();
+    let sizes: Vec<usize> = needed.iter().map(Vec::len).collect();
+    let shares = shares(length, &sizes, all.len());
+    // The needed groups that are not used yet, one bit for each.
+    let mut missing = (1 << needed.len()) - 1;
+    let bits = length as f64 * (all.len() as f64).log2() + shares[length][missing].log2();
     let mut text = Zeroizing::new(String::with_capacity(length * 4));
-    for _ in 0..TRIES {
-        for _ in 0..length {
-            text.push(pool[random_below(pool.len())?]);
+    for left in (0..length).rev() {
+        let is_missing = |i: &usize| missing >> i & 1 == 1;
+        let waits = |c: &char| (0..needed.len()).any(|i| is_missing(&i) && needed[i].contains(c));
+        let used: Vec<char> = all.iter().copied().filter(|c| !waits(c)).collect();
+        // Which group comes next, by how many passwords go on from there. Then any character of it.
+        let mut choices: Vec<(&[char], usize)> = vec![(&used, missing)];
+        choices.extend(
+            (0..needed.len()).filter(is_missing).map(|i| (&*needed[i], missing & !(1 << i))),
+        );
+        let weight = |(from, next): &(&[char], usize)| from.len() as f64 * shares[left][*next];
+        choices.retain(|choice| weight(choice) > 0.0);
+        let mut at = random_share()? * choices.iter().map(weight).sum::<f64>();
+        // Rounding may leave a little over, which then belongs to the last one.
+        let mut chosen = choices.len() - 1;
+        for (i, choice) in choices.iter().enumerate() {
+            if at < weight(choice) {
+                chosen = i;
+                break;
+            }
+            at -= weight(choice);
         }
-        if basic.iter().all(|group| text.contains(group.as_slice())) {
-            return Ok((text, accepted_bits(length, basic, pool.len())));
-        }
-        text.zeroize();
+        let (from, next) = choices[chosen];
+        text.push(from[random_below(from.len())?]);
+        missing = next;
     }
-    Err(AppError::invalid(
-        "Almost nothing is left of one group. Leave out fewer characters, or make it longer.",
-    ))
+    Ok((text, bits))
 }
 
-/// The logarithm of how many passwords have every kind, by inclusion and exclusion.
-fn accepted_bits(length: usize, sets: &[Vec<char>], all: usize) -> f64 {
-    let share: f64 = (0..1usize << sets.len())
-        .map(|missing| {
-            let left_out = |i: &usize| missing >> i & 1 == 1;
-            let gone: usize = (0..sets.len()).filter(left_out).map(|i| sets[i].len()).sum();
-            let sign = if missing.count_ones() % 2 == 0 { 1.0 } else { -1.0 };
-            sign * ((all - gone) as f64 / all as f64).powi(length as i32)
-        })
-        .sum();
-    length as f64 * (all as f64).log2() + share.log2()
+/// For each length and each set of missing groups, which share of all texts has every one of them.
+fn shares(length: usize, sizes: &[usize], all: usize) -> Vec<Vec<f64>> {
+    let sets = 1 << sizes.len();
+    let mut shares = vec![vec![0.0; sets]];
+    shares[0][0] = 1.0;
+    for n in 0..length {
+        let before = &shares[n];
+        let share = |missing: usize| {
+            let groups = (0..sizes.len()).filter(|i| missing >> i & 1 == 1);
+            let (taken, sum) = groups.fold((0, 0.0), |(taken, sum), i| {
+                (taken + sizes[i], sum + sizes[i] as f64 * before[missing & !(1 << i)])
+            });
+            (sum + (all - taken) as f64 * before[missing]) / all as f64
+        };
+        shares.push((0..sets).map(share).collect());
+    }
+    shares
 }
 
 fn words(
@@ -311,6 +351,13 @@ fn random_below(limit: usize) -> Result<usize, AppError> {
     }
 }
 
+/// Evenly from 0 to just below 1.
+fn random_share() -> Result<f64, AppError> {
+    let mut bytes = [0; 8];
+    random_bytes(&mut bytes)?;
+    Ok((u64::from_le_bytes(bytes) >> 11) as f64 / (1u64 << 53) as f64)
+}
+
 /// Estimates how hard a password that someone typed is to guess. It is a hint, not a promise.
 pub fn strength(password: &str) -> Strength {
     // The estimate slows down sharply with length, and long passwords need no estimate.
@@ -329,8 +376,21 @@ mod tests {
     use super::*;
 
     const BASIC: [Group; 4] = [Group::Lower, Group::Upper, Group::Digits, Group::Symbols];
-    const RARE: [Group; 5] =
-        [Group::Marks, Group::Latin, Group::Greek, Group::Currency, Group::Space];
+    const FINE: [Group; 13] = [
+        Group::Lower,
+        Group::Upper,
+        Group::Digits,
+        Group::Logo,
+        Group::Punct,
+        Group::Quote,
+        Group::Slash,
+        Group::Math,
+        Group::Brace,
+        Group::Latin,
+        Group::Greek,
+        Group::Currency,
+        Group::Space,
+    ];
 
     fn from(length: usize, groups: &[Group], own: &str, never: &str) -> GeneratorOptions {
         GeneratorOptions::Characters {
@@ -338,7 +398,16 @@ mod tests {
             groups: groups.into(),
             own: own.into(),
             never: never.into(),
+            look: false,
+            every: true,
         }
+    }
+
+    fn loose(mut options: GeneratorOptions, leave_out: bool) -> GeneratorOptions {
+        if let GeneratorOptions::Characters { look, every, .. } = &mut options {
+            (*look, *every) = (leave_out, false);
+        }
+        options
     }
 
     fn phrase(words: usize, own: &[&str], letters: LetterCase, number: bool) -> GeneratorOptions {
@@ -351,19 +420,22 @@ mod tests {
     }
 
     #[test]
-    fn passwords_have_every_basic_group() {
-        for _ in 0..500 {
-            let made = generate(&from(8, &BASIC, "", "0O1Il")).unwrap();
-            assert_eq!(made.text.len(), 8);
-            assert!(BASIC.iter().all(|group| made.text.contains(is_in(*group))));
-            assert!(!made.text.contains(|c| "0O1Il".contains(c)));
+    fn passwords_have_every_chosen_group() {
+        for (length, groups) in [(4, &BASIC[..]), (8, &BASIC), (13, &FINE), (20, &FINE)] {
+            for _ in 0..100 {
+                let text = generate(&from(length, groups, "", "0O1Il")).unwrap().text;
+                assert_eq!(text.chars().count(), length);
+                assert!(groups.iter().all(|group| text.contains(is_in(*group))), "{}", &*text);
+                assert!(!text.contains(|c| "0O1Il".contains(c)));
+            }
         }
+        assert!(generate(&from(12, &FINE, "", "")).is_err());
+        assert!(generate(&loose(from(12, &FINE, "", ""), false)).is_ok());
     }
 
     #[test]
     fn groups_are_separate_and_visible() {
-        let all: Vec<char> =
-            BASIC.iter().chain(&RARE).flat_map(|group| group.characters().chars()).collect();
+        let all: Vec<char> = FINE.iter().flat_map(|group| group.characters().chars()).collect();
         for (i, c) in all.iter().enumerate() {
             assert!(!all[..i].contains(c), "{c} is there twice");
             assert!(!is_unseen(*c), "{:x}", *c as u32);
@@ -371,7 +443,7 @@ mod tests {
         // All of printable ASCII, and of Latin-1 apart from the soft hyphen and the hard space.
         assert!((' '..='~').all(|c| all.contains(&c)));
         assert!(('\u{a1}'..='\u{ff}').all(|c| all.contains(&c) != (c == '\u{ad}')));
-        for group in BASIC.iter().chain(&RARE) {
+        for group in FINE.iter().chain(&BASIC) {
             let made = generate(&from(20, &[*group], "", "")).unwrap();
             assert!(made.text.chars().all(is_in(*group)));
             assert_eq!(made.text.chars().count(), 20);
@@ -379,23 +451,25 @@ mod tests {
     }
 
     #[test]
-    fn rare_groups_join_without_being_forced() {
-        let groups = [BASIC.as_slice(), &RARE].concat();
-        // A space is a single character among hundreds, so about one password in seventy has one.
-        let made: Vec<_> =
-            (0..3000).map(|_| generate(&from(8, &groups, "", "")).unwrap().text).collect();
-        for group in RARE {
+    fn groups_are_only_forced_when_asked() {
+        // A space is a single character among hundreds.
+        let options = loose(from(8, &FINE, "", ""), true);
+        let made: Vec<_> = (0..3000).map(|_| generate(&options).unwrap().text).collect();
+        for group in FINE {
             let with = made.iter().filter(|text| text.contains(is_in(group))).count();
             assert!(with > 0 && with < made.len(), "{group:?} in {with}");
         }
+        assert!(!made.iter().any(|text| text.contains(|c| LOOK_ALIKES.contains(c))));
     }
 
     #[test]
     fn typed_characters_count_once_and_must_be_visible() {
-        let (pool, basic) =
-            pool(&[Group::Digits, Group::Digits], "★★1\u{200b}\u{ad}\n\u{301}ñ", "9ñ");
-        assert_eq!(pool.iter().collect::<String>(), "012345678★");
-        assert_eq!(basic.len(), 1);
+        let typed = "★★1#\u{200b}\u{ad}\n\u{301}ñ";
+        let chosen = [Group::Digits, Group::Digits, Group::Symbols, Group::Logo];
+        let (groups, own) = pool(&chosen, typed, "9ñ");
+        let groups: Vec<String> = groups.iter().map(|group| group.iter().collect()).collect();
+        assert_eq!(groups, ["012345678", "!#$%&*+-=?@^_~", "`"]);
+        assert_eq!(own, ['★']);
         let bits = generate(&from(10, &[], "ab", "")).unwrap().bits;
         assert_eq!(bits, 10);
     }
@@ -403,12 +477,26 @@ mod tests {
     #[test]
     fn bits_count_the_possible_results() {
         // Two letters or digits with at least one of each: 36² - 26² - 10² = 520.
-        let sets = [Group::Lower, Group::Digits].map(|group| group.characters().chars().collect());
-        assert!((accepted_bits(2, &sets, 36) - 520f64.log2()).abs() < 1e-9);
+        assert!((shares(2, &[26, 10], 36)[2][3] * 1296.0 - 520.0).abs() < 1e-9);
         assert_eq!(generate(&from(20, &BASIC, "", "")).unwrap().strength, Strength::VeryStrong);
         for letters in [LetterCase::Lower, LetterCase::Mixed] {
             assert_eq!(generate(&phrase(5, &["tiger"], letters, false)).unwrap().bits, 64);
         }
+    }
+
+    /// Three characters from "ab", "1" and "x", with at least one of the first two groups.
+    #[test]
+    fn every_possible_password_is_equally_likely() {
+        let (groups, own) = ([vec!['a', 'b'], vec!['1']], ['x']);
+        let mut counts = std::collections::BTreeMap::new();
+        for _ in 0..30_000 {
+            let (text, bits) = characters(3, &groups, &own, true).unwrap();
+            *counts.entry(text.to_string()).or_insert(0u32) += 1;
+            assert!((bits - 30f64.log2()).abs() < 1e-9);
+        }
+        // 4³ - 2³ - 3³ + 1 = 30 of them, each about 1000 times. Six standard deviations.
+        assert_eq!(counts.len(), 30);
+        assert!(counts.values().all(|n| n.abs_diff(1000) < 190), "{counts:?}");
     }
 
     #[test]
@@ -515,9 +603,9 @@ mod tests {
         refused(from(20, &[], "", ""));
         refused(from(20, &[], "\u{200b}", ""));
         refused(from(20, &[Group::Digits], "", "0123456789"));
-        refused(from(7, &BASIC, "", ""));
+        refused(from(3, &BASIC, "", ""));
         refused(from(129, &BASIC, "", ""));
-        refused(phrase(3, &[], LetterCase::Lower, false));
+        refused(phrase(2, &[], LetterCase::Lower, false));
         refused(phrase(21, &[], LetterCase::Lower, false));
         refused(phrase(4, &["a"; 6], LetterCase::Lower, false));
         refused(phrase(4, &["two\nlines"], LetterCase::Lower, false));
@@ -528,13 +616,12 @@ mod tests {
 
     /// One character is left of each basic group, among many others.
     #[test]
-    fn nearly_empty_groups_end_quickly() {
+    fn the_hardest_choices_are_quick() {
         let never = "abcdefghijklmnopqrstuvwxyABCDEFGHIJKLMNOPQRSTUVWXY012345678!#$%&*+-=?@^_";
-        let options = from(8, &[BASIC.as_slice(), &RARE].concat(), "", never);
         let started = std::time::Instant::now();
-        let _ = generate(&options);
-        assert!(started.elapsed().as_secs() < 5);
-        generate(&from(128, &BASIC, "", never)).unwrap();
+        generate(&from(13, &FINE, "", never)).unwrap();
+        generate(&from(128, &FINE, "", "")).unwrap();
+        assert!(started.elapsed().as_secs() < 3);
     }
 
     #[test]

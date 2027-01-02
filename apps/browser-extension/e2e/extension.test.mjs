@@ -431,13 +431,14 @@ test("signing in with Yaksha", { timeout: 240_000 }, async (t) => {
     await open("/signup");
     await tab.page.locator("[name=email]").fill("fresh@library.test");
     await inPopup("Password generator");
-    await app.see("New login for library.test");
+    await app.toGenerator();
+    await app.see("New password for library.test");
     await app.picture("new-login");
-    await app.press("Save and fill");
+    await app.pressToHide("Save and fill");
     await until(async () => (await tab.value("pass")).length > 10, () => "nothing was filled");
     assert.equal(await tab.value("again"), await tab.value("pass"));
     assert.equal(await tab.value("email"), "fresh@library.test");
-    await app.gone("New login for library.test");
+    await app.toMain();
     assert.ok((await list()).includes("library.test, fresh@library.test"));
   });
 

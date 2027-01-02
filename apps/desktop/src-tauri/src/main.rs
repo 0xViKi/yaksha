@@ -6,7 +6,7 @@ mod browsers;
 mod clipboard;
 mod commands;
 #[cfg(target_os = "linux")]
-mod drawing;
+mod engine;
 mod tray;
 mod window;
 
@@ -75,8 +75,16 @@ fn after_lock(handle: &AppHandle) {
     handle.state::<Yaksha>().clipboard().clear();
     handle.state::<Tray>().show(false);
     browsers::tell(handle);
-    if let Some(window) = handle.get_webview_window(WINDOW) {
-        window::start_page_again(&window);
+    start_pages_again(handle);
+}
+
+/// Every window shows the same vault, so all of them start again when it opens or closes.
+pub fn start_pages_again(handle: &AppHandle) {
+    for (label, window) in handle.webview_windows() {
+        // The generator's page starts again when its window opens.
+        if label != window::GENERATOR || window.is_visible().unwrap_or(false) {
+            window::start_page_again(&window);
+        }
     }
 }
 
@@ -225,7 +233,7 @@ fn set_up(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 fn main() {
     // Before anything else, because it may start the program again.
     #[cfg(target_os = "linux")]
-    drawing::choose();
+    engine::choose();
     let app = tauri::Builder::default()
         // First, so that a second start only brings the first window back.
         .plugin(
@@ -318,8 +326,16 @@ fn main() {
         .build(tauri::generate_context!());
     match app {
         Ok(app) => app.run(|handle, event| match event {
-            RunEvent::WindowEvent { event: WindowEvent::CloseRequested { api, .. }, .. } => {
-                if !closing(handle) {
+            RunEvent::WindowEvent {
+                label, event: WindowEvent::CloseRequested { api, .. }, ..
+            } => {
+                if label == window::GENERATOR {
+                    api.prevent_close();
+                    handle.state::<Yaksha>().app().close_generator();
+                    window::close_generator(handle);
+                } else if closing(handle) {
+                    window::end_generator(handle);
+                } else {
                     api.prevent_close();
                 }
             }

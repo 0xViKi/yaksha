@@ -9,8 +9,7 @@ import type { PairingView } from "../bindings/PairingView";
 import type { WishView } from "../bindings/WishView";
 import { ago, day, halves } from "../format";
 import { call } from "../ipc";
-import { Button, Check, Confirm, Dialog, Message, TextField, useAction } from "../ui";
-import { Generator } from "./Generator";
+import { Button, Check, Confirm, Dialog, Message, useAction } from "../ui";
 
 /** Loads now, and again whenever a browser did something. */
 function useNews(load: () => Promise<void>) {
@@ -136,35 +135,12 @@ function PairingDialog({ pairing, done }: { pairing: PairingView; done: () => Pr
   );
 }
 
-/** What a browser asked for, and only the user can do. */
+/** A login of a related address, which only the user may use here. New logins have a window of their own. */
 export function Wishes() {
   const [wish, setWish] = useState<WishView | null>(null);
   const load = useCallback(async () => setWish((await call("status")).wish), []);
   useNews(load);
-  if (!wish) return null;
-  const Shown = wish.kind === "new_login" ? NewLogin : UseHere;
-  return <Shown key={wish.number} wish={wish} done={load} />;
-}
-
-function NewLogin({ wish, done }: { wish: WishView; done: () => Promise<void> }) {
-  const [username, setUsername] = useState(wish.username);
-  const { run, busy, errorMessage } = useAction();
-  const close = () => void run(async () => {
-    await call("dismiss_wish", { number: wish.number });
-    await done();
-  });
-  if (!wish.site) return <Dialog title="Generator" onClose={close}><Generator /></Dialog>;
-  const save = (password: string) => void run(async () => {
-    await call("make_login", { number: wish.number, username, password });
-    await done();
-  });
-  return (
-    <Dialog title={`New login for ${wish.site}`} onClose={close}>
-      <TextField label="Username" value={username} onChange={(event) => setUsername(event.target.value)} />
-      {errorMessage}
-      <Generator use={save} name="Save and fill" busy={busy} />
-    </Dialog>
-  );
+  return wish?.kind === "use_here" ? <UseHere key={wish.number} wish={wish} done={load} /> : null;
 }
 
 function UseHere({ wish, done }: { wish: WishView; done: () => Promise<void> }) {

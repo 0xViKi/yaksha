@@ -66,8 +66,8 @@ export function useWindowSize(size: [number, number] | null | undefined) {
   }, [wanted, width, height, framed]);
 }
 
-export function CloseButton() {
-  return useFramed() ? null : <IconButton className="bare" icon={X} label="Close Yaksha" onClick={() => void getCurrentWindow().close()} />;
+export function CloseButton({ name = "Close Yaksha" }: { name?: string }) {
+  return useFramed() ? null : <IconButton className="bare" icon={X} label={name} onClick={() => void getCurrentWindow().close()} />;
 }
 
 export function WindowButtons() {

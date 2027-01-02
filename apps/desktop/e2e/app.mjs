@@ -107,8 +107,8 @@ class User {
     await new Promise((resolve) => setTimeout(resolve, 700));
   }
 
-  async size() {
-    const text = await this.xdotool("getwindowgeometry", "--shell", await this.window());
+  async size(window) {
+    const text = await this.xdotool("getwindowgeometry", "--shell", window ?? await this.window());
     return ["WIDTH", "HEIGHT"].map((name) => Number(new RegExp(`${name}=(\\d+)`).exec(text)[1]));
   }
 
@@ -121,13 +121,27 @@ class User {
     return this.xdotool("key", name);
   }
 
-  /** Where a text is in the memory of the app and of the web engine's processes: the process, and what is around it. */
+  /** Fails if a text stays in memory. What is given back can take a moment to go. */
+  async forgets(text) {
+    let left = [];
+    for (let tries = 0; tries < 20; tries++) {
+      left = await this.copies(text);
+      if (!left.length) return;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    assert.fail(`still in memory:\n${left.join("\n")}`);
+  }
+
+  /**
+   * Where a text is in the memory of the app and of the web engine's processes: the process, and what is around it.
+   * The driver typed the password to create the vault and still runs, but it is a tool of these tests.
+   */
   async copies(text) {
     const found = [];
     for (const pid of (await readdir("/proc")).filter((name) => /^\d+$/.test(name))) {
       const ours = await readFile(`/proc/${pid}/environ`, "utf8").catch(() => "");
       const command = await readFile(`/proc/${pid}/comm`, "utf8").catch(() => "");
-      if (!ours.split("\0").includes(`HOME=${this.home}`) || !/^(yaksha|WebKit)/.test(command)) continue;
+      if (!ours.split("\0").includes(`HOME=${this.home}`) || !/^(yaksha|WebKit(?!WebDriver))/.test(command)) continue;
       const memory = await open(`/proc/${pid}/mem`).catch(() => null);
       if (!memory) continue;
       const pages = await open(`/proc/${pid}/pagemap`);
@@ -216,11 +230,12 @@ class App {
   /** Waits, and on failure says what the page shows. Everything in it is made up. */
   async wait(condition, time = WAIT, message = "") {
     // The page may redraw while the driver looks at it. That only means: not yet.
-    const look = typeof condition !== "function" ? condition : async () => {
+    // Locking also loads it again, and what the driver was just looking for goes with the old page.
+    const look = async () => {
       try {
-        return await condition();
+        return await (typeof condition === "function" ? condition() : condition.fn(this.driver));
       } catch (cause) {
-        if (cause instanceof error.StaleElementReferenceError) return false;
+        if (cause instanceof error.StaleElementReferenceError || cause instanceof error.NoSuchFrameError) return false;
         throw cause;
       }
     };
@@ -248,7 +263,7 @@ class App {
 
   /** Presses a button by the name a screen reader gives it. In an open dialog, only there. */
   async press(name) {
-    const button = `button[normalize-space(.)=${quote(name)} or span[@class="name"][normalize-space(.)=${quote(name)}] or @aria-label=${quote(name)} or starts-with(@aria-label, ${quote(`${name} (`)})]`;
+    const button = `button[normalize-space(.)=${quote(name)} or *[self::small or self::span[@class="name"]][normalize-space(.)=${quote(name)}] or @aria-label=${quote(name)} or starts-with(@aria-label, ${quote(`${name} (`)})]`;
     const locator = By.xpath(`//dialog[@open]//${button} | //body[not(.//dialog[@open])]//${button}`);
     await this.wait(async () => {
       for (const element of await this.driver.findElements(locator)) {
@@ -464,6 +479,20 @@ class App {
     await this.see("Vault locked");
     await this.unlock();
     await this.settled();
+  }
+
+  /** Goes to the generator's own window once it is there. */
+  async toGenerator() {
+    this.main ??= await this.driver.getWindowHandle();
+    const other = async () => (await this.driver.getAllWindowHandles()).find((window) => window !== this.main);
+    await this.wait(other, 8000, "no window for the generator");
+    await this.driver.switchTo().window(await other());
+  }
+
+  /** Back to the app's window. With `gone`, once the other one is closed. */
+  async toMain(gone = true) {
+    if (gone) await this.driver.wait(async () => (await this.driver.getAllWindowHandles()).length === 1, 8000, "the generator's window is still there");
+    await this.driver.switchTo().window(this.main);
   }
 
   /** The panels have arrived, and nothing moves any more. */
