@@ -17,10 +17,12 @@ const KDF: KdfParams = KdfParams { memory_kib: 65_536, passes: 3, lanes: 4 };
 const ID: [u8; 16] = [7; 16];
 
 struct Home {
-    folder: TempDir,
     vault: Vault,
     password: String,
     recovery: String,
+    /// Last, so that the vault is closed before its file goes. Another test's new file could
+    /// otherwise get the same file number, and would then count as the open vault.
+    folder: TempDir,
 }
 
 impl Home {
@@ -29,7 +31,7 @@ impl Home {
         let new = NewVault::prepare(PASSWORD, KDF).unwrap();
         let recovery = new.recovery_display().to_string();
         let vault = new.confirm(&recovery, &folder.path().join("home.yaksha")).unwrap();
-        Self { folder, vault, password: PASSWORD.into(), recovery }
+        Self { vault, password: PASSWORD.into(), recovery, folder }
     }
 
     fn path(&self, name: &str) -> PathBuf {
