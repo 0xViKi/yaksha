@@ -81,7 +81,7 @@ test("a browser gets one login at a time, and only after it is allowed", async (
     assert.deepEqual((await browser.ask("logins", { url: "https://example.test.evil.test/" })).logins, []);
     assert.equal((await browser.ask("login", { url: "https://evil.test/", login })).refused, "not_found");
     assert.deepEqual(await browser.ask("login", { url: PAGE, login }), { type: "login", username: "robin", password: "river-Anvil-60" });
-    assert.match((await browser.ask("code", { url: PAGE, login })).code, /^\d{6}$/);
+    assert.match((await browser.ask("code", { url: PAGE, login, fill: true })).code, /^\d{6}$/);
     assert.equal((await browser.ask("copy_code", { url: PAGE, login })).clears_in, 10);
     assert.match(await app.clipboard(), /^\d{6}$/);
     await app.shortcut(",");

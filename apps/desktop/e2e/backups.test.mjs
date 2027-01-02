@@ -103,7 +103,7 @@ test("a history in two places", async (t) => {
     await app.wait(async () => (await readdir(drive)).length === 2, 20_000, "the old full copy is still on the drive");
     await app.press("Lock now");
     await app.see("Vault locked");
-    await (await app.find(By.css(".more summary"))).click();
+    await app.more();
     await app.press("Restore a backup");
     await app.press("Choose a backup file");
     await app.answer("Choose a backup", await historyOn(drive));

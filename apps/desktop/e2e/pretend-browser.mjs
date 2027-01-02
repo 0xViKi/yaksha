@@ -136,7 +136,7 @@ async function talk() {
       const answer = await browser.ask("logins", { url });
       found = answer.logins ?? [];
       say(answer.logins ? found.map(({ title, username }, i) => `${i + 1}. ${title}, ${username}`).join("\n") || "None." : answer);
-    } else if (["login", "code", "copy"].includes(word) && number) say(await browser.ask(word === "copy" ? "copy_code" : word, { url, login }));
+    } else if (["login", "code", "copy"].includes(word) && number) say(await browser.ask(word === "copy" ? "copy_code" : word, { url, login, ...(word === "code" && { fill: true }) }));
     else if (word === "lock" || word === "open") say(await browser.ask(word));
     else say(HELP);
   }

@@ -82,6 +82,10 @@ the real app on Linux, in `apps/desktop/e2e`.
 | [ ] | Add the same key for one-time codes to Yaksha and to another authenticator. Pass: both show the same code, and a website accepts it. | The code: `codes.test.mjs` and the examples of RFC 6238. A website: no | | | |
 | [ ] | Close the window with the vault open. Pass: the tray icon shows an open vault, its menu opens, locks and quits, and the vault still locks after its time, on sleep and with the screen. Try it on each platform and Linux desktop you use. | The menu on Linux: `tray.test.mjs`. The icon itself: no | | | |
 | [ ] | In Settings, under Browsers, turn on a browser, run `node e2e/pretend-browser.mjs` in `apps/desktop`, and type `connect`. Pass: both show the same number. After you allow it, `logins` finds only logins saved for exactly that address, and nothing once the vault is locked or the browser is removed. Try it on each platform. | On Linux: `browsers.test.mjs` | | | |
+| [ ] | Load the extension in your browser and sign in to three real websites with test accounts: one page, two pages, and one with a code. Pass: the bar shows the right account, nothing is filled before you press Fill, and the website accepts it. Try it in each browser you use. | On made-up pages, in Chromium and Firefox on Linux: `extension.test.mjs`, `firefox.test.mjs` | | | |
+| [ ] | Make an account on a website by typing, and change its password later. Pass: Yaksha offers Save, then Update, and a wrong password is not offered. | `extension.test.mjs` | | | |
+| [ ] | Lock the vault from the popup, then quit the app. Pass: the icon closes its eyes, then turns grey, and the bar is gone at once. | `extension.test.mjs`, without the icon | | | |
+| [ ] | Use the bar with the keyboard (Alt+Shift+Y) and a screen reader. Pass: every control says what it does. | The keys: `extension.test.mjs`. A screen reader: no | | | |
 | [ ] | Print the recovery key. Pass: only the key sheet is printed, and it is readable. | No | | | |
 
 ## Runs by Claude

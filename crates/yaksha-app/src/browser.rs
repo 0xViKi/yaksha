@@ -4,6 +4,7 @@
 //! and it shows a key from then on. Even then it gets one login at a time, and only for the exact
 //! address that it names.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Instant;
 
@@ -13,13 +14,14 @@ use yaksha_browser::{
     Ask, Browser, Event, Found, Login, Look, Problem, Refusal, Reply, Site, State,
 };
 use yaksha_crypto::random_bytes;
-use yaksha_vault::{ItemId, Secret, Summary};
+use yaksha_vault::{ItemId, Secret, Summary, Vault};
 use zeroize::Zeroizing;
 
 use crate::app::{App, CopyText, Screen};
 use crate::items::parse_id;
 use crate::one_time::key_of;
 use crate::settings::hex;
+use crate::view::{Draft, DraftField};
 use crate::{AppError, page_types};
 
 /// Seconds to compare the digits.
@@ -31,6 +33,8 @@ const SITES_A_MINUTE: usize = 20;
 /// Logins shown for one address, and entries in the list of what was filled.
 const MOST_LOGINS: usize = 50;
 const MOST_FILLED: usize = 100;
+/// Bytes of a username or password that somebody typed on a page.
+const LONGEST_TYPED: usize = 4096;
 /// The time of the automatic lock moves with every key press. Smaller changes are not told.
 const WORTH_TELLING: i64 = 2;
 
@@ -120,6 +124,8 @@ pub(crate) struct Browsers {
     /// Addresses that each allowed browser got something for. A new connection changes nothing.
     sites: BTreeMap<String, VecDeque<(i64, Site)>>,
     filled: VecDeque<FilledView>,
+    /// When each login was last given to a browser, to offer it first.
+    used: BTreeMap<ItemId, i64>,
 }
 
 #[derive(Default)]
@@ -313,14 +319,33 @@ impl App {
                 let password = password(&secret).unwrap_or_default();
                 Outcome::Reply(Reply::Login { username, password })
             }
-            Ask::Code { url, login } => {
-                let (_, secret) = self.hand_out(from, &url, &login, true, now)?;
+            Ask::Code { url, login, fill } => {
+                let (_, secret) = if fill {
+                    self.hand_out(from, &url, &login, true, now)?
+                } else {
+                    // Watching a code is not using the vault, in the app too.
+                    let (_, _, username, secret) = self.find_login(from, &url, &login, now)?;
+                    (username, secret)
+                };
                 let view = key_of(&secret.fields).ok_or_else(no_code)?.code_at(now);
-                Outcome::Reply(Reply::Code { code: view.code, ends: view.ends })
+                Outcome::Reply(Reply::Code {
+                    code: view.code,
+                    ends: view.ends,
+                    period: view.period,
+                })
             }
             Ask::CopyCode { url, login } => {
                 let (_, secret) = self.hand_out(from, &url, &login, true, now)?;
                 Outcome::Copy(key_of(&secret.fields).ok_or_else(no_code)?.code_at(now).code)
+            }
+            Ask::Check { url, username, password, login } => {
+                let (page, id) = self.typed_on(from, &url, &username, &password, login, now)?;
+                Outcome::Reply(self.compare(&page, &username, &password, id)?)
+            }
+            Ask::Save { url, username, password, login } => {
+                let (page, id) = self.typed_on(from, &url, &username, &password, login, now)?;
+                self.save_typed(&page, username, password, id)?;
+                Outcome::Reply(Reply::Done {})
             }
             Ask::Hello { .. } | Ask::Connect { .. } | Ask::Open {} | Ask::Lock {} => {
                 unreachable!("answered above")
@@ -330,26 +355,17 @@ impl App {
 
     /// Finding them is not using the vault, or a page that stays open would keep it open.
     fn logins(&mut self, url: &str) -> Result<Vec<Login>, Problem> {
+        let used = self.browsers.used.clone();
         let vault = &self.open_quietly().map_err(failed)?.vault;
         let Some(page) = Site::page(url) else { return Ok(Vec::new()) };
         let favourites = &vault.organiser().favourites;
-        let live = vault.list().into_iter();
-        let mut found: Vec<(ItemId, &Summary)> = live
-            .filter(|(_, _, summary)| belongs(summary, &page))
-            .map(|(id, _, summary)| (id, summary))
-            .collect();
-        found.sort_by_key(|(id, summary)| (!favourites.contains(id), -summary.modified, *id));
-        let found = found.into_iter().take(MOST_LOGINS);
-        let logins = found.map(|(id, summary)| {
-            let secret = vault.reveal(id, None)?;
-            Ok(Login {
-                id: id.to_string(),
-                title: short(&summary.title, 200),
-                username: short(&summary.username, 200),
-                has_password: password(&secret).is_some(),
-                has_code: key_of(&secret.fields).is_some(),
-            })
+        let mut found = logins_of(vault, &page);
+        found.sort_by_key(|(id, summary)| {
+            let used = used.get(id).copied().unwrap_or_default();
+            (Reverse(used), !favourites.contains(id), Reverse(summary.modified), *id)
         });
+        let found = found.into_iter().take(MOST_LOGINS);
+        let logins = found.map(|(id, summary)| Ok(view(id, summary, &vault.reveal(id, None)?)));
         logins.collect::<Result<_, AppError>>().map_err(failed)
     }
 
@@ -362,27 +378,133 @@ impl App {
         code: bool,
         now: i64,
     ) -> Result<(String, Secret), Problem> {
-        let gone = || problem(Refusal::NotFound, "This login is no longer there for this address.");
-        let page = Site::page(url).ok_or_else(gone)?;
-        let id: ItemId = parse_id(login).map_err(|_| gone())?;
-        self.count_site(from, &page, now)?;
-        let vault = &self.open_quietly().map_err(failed)?.vault;
-        let live = vault.list().into_iter().find(|(other, _, _)| *other == id);
-        let (_, _, summary) =
-            live.filter(|(_, _, summary)| belongs(summary, &page)).ok_or_else(gone)?;
-        let (title, username) = (summary.title.clone(), summary.username.clone());
-        let secret = vault.reveal(id, None).map_err(|error| failed(error.into()))?;
+        let (id, title, username, secret) = self.find_login(from, url, login, now)?;
         if code && key_of(&secret.fields).is_none() {
             return Err(no_code());
         }
         self.touch();
         let browser = self.name_of(from);
+        self.browsers.used.insert(id, now);
         let filled = &mut self.browsers.filled;
         if filled.len() == MOST_FILLED {
             filled.pop_front();
         }
-        filled.push_back(FilledView { browser, site: page.name(), title, code, at: now });
+        let site = Site::page(url).map(|page| page.name()).unwrap_or_default();
+        filled.push_back(FilledView { browser, site, title, code, at: now });
         Ok((username, secret))
+    }
+
+    /// The ID, title, username and secrets of a login, if it belongs to this address.
+    fn find_login(
+        &mut self,
+        from: Connection,
+        url: &str,
+        login: &str,
+        now: i64,
+    ) -> Result<(ItemId, String, String, Secret), Problem> {
+        let page = Site::page(url).ok_or_else(gone)?;
+        let id: ItemId = parse_id(login).map_err(|_| gone())?;
+        self.count_site(from, &page, now)?;
+        let vault = &self.open_quietly().map_err(failed)?.vault;
+        let found = logins_of(vault, &page).into_iter().find(|(other, _)| *other == id);
+        let (_, summary) = found.ok_or_else(gone)?;
+        let (title, username) = (summary.title.clone(), summary.username.clone());
+        let secret = vault.reveal(id, None).map_err(|error| failed(error.into()))?;
+        Ok((id, title, username, secret))
+    }
+
+    /// Checks what somebody typed on a page, and where.
+    fn typed_on(
+        &mut self,
+        from: Connection,
+        url: &str,
+        username: &str,
+        password: &str,
+        login: Option<String>,
+        now: i64,
+    ) -> Result<(Site, Option<ItemId>), Problem> {
+        let page = Site::page(url);
+        let sizes = username.len() <= LONGEST_TYPED && password.len() <= LONGEST_TYPED;
+        let Some(page) = page.filter(|_| sizes && !password.is_empty()) else {
+            return Err(problem(Refusal::Invalid, "Yaksha can't save this login."));
+        };
+        self.count_site(from, &page, now)?;
+        Ok((page, login.and_then(|id| parse_id(&id).ok())))
+    }
+
+    /// `filled` is the login that was filled on this page before. It decides if the form has no
+    /// username, as when somebody changes a password.
+    fn compare(
+        &mut self,
+        page: &Site,
+        username: &str,
+        typed: &str,
+        filled: Option<ItemId>,
+    ) -> Result<Reply, Problem> {
+        let vault = &self.open_quietly().map_err(failed)?.vault;
+        let username = username.trim().to_lowercase();
+        let found = logins_of(vault, page);
+        let same_name = |summary: &Summary| summary.username.trim().to_lowercase() == username;
+        for (id, summary) in &found {
+            let known = username.is_empty() || same_name(summary) || filled == Some(*id);
+            if known {
+                let secret = vault.reveal(*id, None).map_err(|error| failed(error.into()))?;
+                if password(&secret).is_some_and(|saved| *saved == *typed) {
+                    return Ok(Reply::Known {});
+                }
+            }
+        }
+        let changed = if username.is_empty() {
+            let filled = found.iter().find(|(id, _)| filled == Some(*id));
+            filled.or(found.first().filter(|_| found.len() == 1))
+        } else {
+            found.iter().find(|(_, summary)| same_name(summary))
+        };
+        let Some((id, summary)) = changed else { return Ok(Reply::New {}) };
+        let secret = vault.reveal(*id, None).map_err(|error| failed(error.into()))?;
+        Ok(Reply::Changed { login: view(*id, summary, &secret) })
+    }
+
+    fn save_typed(
+        &mut self,
+        page: &Site,
+        username: String,
+        typed: Zeroizing<String>,
+        login: Option<ItemId>,
+    ) -> Result<(), Problem> {
+        let kept = |error: AppError| problem(Refusal::Failed, &error.message);
+        let field = |value| DraftField { name: "password".into(), value, concealed: true };
+        let draft = if let Some(id) = login {
+            let vault = &self.open_quietly().map_err(failed)?.vault;
+            if !logins_of(vault, page).iter().any(|(other, _)| *other == id) {
+                return Err(gone());
+            }
+            let mut draft = self.edit(&id.to_string()).map_err(kept)?;
+            match draft.fields.iter_mut().find(|field| field.name == "password") {
+                Some(field) => field.value = typed,
+                None => draft.fields.insert(0, field(typed)),
+            }
+            draft
+        } else {
+            // A second click must not save it twice.
+            if matches!(self.compare(page, &username, &typed, None)?, Reply::Known {}) {
+                return Ok(());
+            }
+            Draft {
+                id: None,
+                revision: 0,
+                item_type: "login".into(),
+                title: page.name(),
+                username,
+                urls: vec![page.address()],
+                fields: vec![field(typed)],
+                notes: Zeroizing::default(),
+                favourite: false,
+                folder: None,
+                tags: Vec::new(),
+            }
+        };
+        self.save(&draft).map(|_| ()).map_err(kept)
     }
 
     /// A browser that asks for too many addresses has to be allowed again.
@@ -465,6 +587,7 @@ impl App {
                 accent: id_of(&preferences.accent),
                 logo: id_of(&preferences.logo),
                 less_motion: preferences.less_motion,
+                solid_panels: preferences.solid_panels,
             }),
         }
     }
@@ -473,6 +596,7 @@ impl App {
 impl Browsers {
     pub(crate) fn locked(&mut self) {
         self.filled.clear();
+        self.used.clear();
     }
 
     fn tell(&mut self, connection: Connection, event: Event) {
@@ -486,6 +610,21 @@ impl Browsers {
 fn belongs(summary: &Summary, page: &Site) -> bool {
     summary.item_type == "login"
         && summary.urls.iter().any(|url| Site::saved(url).as_ref() == Some(page))
+}
+
+fn logins_of<'a>(vault: &'a Vault, page: &Site) -> Vec<(ItemId, &'a Summary)> {
+    let live = vault.list().into_iter().filter(|(_, _, summary)| belongs(summary, page));
+    live.map(|(id, _, summary)| (id, summary)).collect()
+}
+
+fn view(id: ItemId, summary: &Summary, secret: &Secret) -> Login {
+    Login {
+        id: id.to_string(),
+        title: short(&summary.title, 200),
+        username: short(&summary.username, 200),
+        has_password: password(secret).is_some(),
+        has_code: key_of(&secret.fields).is_some(),
+    }
 }
 
 fn password(secret: &Secret) -> Option<Zeroizing<String>> {
@@ -534,6 +673,10 @@ fn hash(key: &str) -> String {
 
 fn problem(code: Refusal, message: &str) -> Problem {
     Problem { code, message: message.into() }
+}
+
+fn gone() -> Problem {
+    problem(Refusal::NotFound, "This login is no longer there for this address.")
 }
 
 fn no_code() -> Problem {

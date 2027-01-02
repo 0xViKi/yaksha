@@ -47,6 +47,22 @@ npm run bridge          # only the small program for browsers, before `cargo` is
 npm run e2e             # drive a debug build as a user would, on Linux
 ```
 
+The browser extension is in `apps/browser-extension`:
+
+```text
+npm ci
+npm run build           # writes dist/chromium and dist/firefox
+npm test                # which fields it finds on made-up pages
+npm run e2e             # the real extension, bridge and app, on Linux, after a debug build of the app
+```
+
+To try it, turn on your browser in Yaksha's Settings, under Browsers. Then load the built folder:
+
+- **Chrome, Edge, Brave, Vivaldi, Chromium:** open `chrome://extensions`, turn on Developer mode, press Load unpacked and choose `dist/chromium`.
+- **Firefox:** open `about:debugging#/runtime/this-firefox`, press Load Temporary Add-on and choose `dist/firefox/manifest.json`. Firefox forgets it at every restart, until there is a signed version.
+
+Pages that were open before need to be loaded again.
+
 Every pull request also keeps unsigned test installers for Linux, Windows and macOS for 14 days, at the bottom of its CI run.
 
 | Folder | What it holds |
@@ -59,6 +75,7 @@ Every pull request also keeps unsigned test installers for Linux, Windows and ma
 | `crates/yaksha-bridge` | The small program that a browser starts to reach the app |
 | `crates/yaksha-screen` | Notices that the computer sleeps or its screen locks |
 | `apps/desktop` | The desktop app: a Tauri window and React screens |
+| `apps/browser-extension` | The browser extension: icon, popup, and the bar that fills logins and codes |
 | `crates/yaksha-samples` | Writes the sample vaults |
 | `fuzz` | Feeds damaged and hostile files to the reader |
 | `assets/brand` | The Aurora logo, icons and theme |

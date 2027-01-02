@@ -82,6 +82,11 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
 
   /** After a save: reads the lists and the open item again. */
   const changed = useCallback(() => setChanges((n) => n + 1), []);
+  // A browser saved a login.
+  useEffect(() => {
+    const stop = listen("items", changed);
+    return () => void stop.then((stop) => stop());
+  }, [changed]);
 
   /** Goes somewhere else, but asks first if that would lose an edit. */
   const leave = (go: () => void) => {

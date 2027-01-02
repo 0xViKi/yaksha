@@ -15,12 +15,18 @@ pub struct Request {
 }
 
 /// Types without content are written with braces, because serde would let unknown fields pass.
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "../../../apps/browser-extension/src/bindings/")
+)]
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(Debug))]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Ask {
     /// The first message of each connection. `key` is what `Reply::Allowed` gave it once.
     Hello {
+        #[cfg_attr(test, ts(type = "string | null"))]
         key: Option<Zeroizing<String>>,
     },
     /// Asks the user to allow this browser. Its name is only a claim.
@@ -36,21 +42,44 @@ pub enum Ask {
         url: String,
         login: String,
     },
-    /// Its one-time code of this moment.
+    /// Its one-time code of this moment. `fill` is false while the bar only shows it.
     Code {
         url: String,
         login: String,
+        fill: bool,
     },
     /// Copies that code, for a page without a field for it.
     CopyCode {
         url: String,
         login: String,
     },
+    /// Whether the vault already has what was typed on this page. `login` is the one that was
+    /// filled there before, if any.
+    Check {
+        url: String,
+        username: String,
+        #[cfg_attr(test, ts(type = "string"))]
+        password: Zeroizing<String>,
+        login: Option<String>,
+    },
+    /// Saves it, as a new login or as a new password of `login`.
+    Save {
+        url: String,
+        username: String,
+        #[cfg_attr(test, ts(type = "string"))]
+        password: Zeroizing<String>,
+        login: Option<String>,
+    },
     Lock {},
     /// Brings the app to the front, or starts it. The master password is typed only there.
     Open {},
 }
 
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "../../../apps/browser-extension/src/bindings/")
+)]
 #[derive(Serialize, Deserialize)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
 #[serde(rename_all = "snake_case")]
@@ -59,6 +88,11 @@ pub enum Answer {
     Error { id: u32, error: Problem },
 }
 
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "../../../apps/browser-extension/src/bindings/")
+)]
 #[derive(Serialize, Deserialize)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -73,11 +107,24 @@ pub enum Reply {
     },
     Login {
         username: String,
+        #[cfg_attr(test, ts(type = "string"))]
         password: Zeroizing<String>,
     },
     Code {
+        #[cfg_attr(test, ts(type = "string"))]
         code: Zeroizing<String>,
+        #[cfg_attr(test, ts(type = "number"))]
         ends: i64,
+        /// Seconds that each code lasts.
+        period: u32,
+    },
+    /// Nothing to save.
+    Known {},
+    /// There is no such login yet.
+    New {},
+    /// Only the password is new.
+    Changed {
+        login: Login,
     },
     /// Seconds until the clipboard is cleared, or `None` for when the vault locks.
     Copied {
@@ -85,6 +132,11 @@ pub enum Reply {
     },
 }
 
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "../../../apps/browser-extension/src/bindings/")
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Login {
     pub id: String,
@@ -94,6 +146,11 @@ pub struct Login {
     pub has_code: bool,
 }
 
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "../../../apps/browser-extension/src/bindings/")
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Problem {
     pub code: Refusal,
@@ -101,6 +158,11 @@ pub struct Problem {
     pub message: String,
 }
 
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "../../../apps/browser-extension/src/bindings/")
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Refusal {
@@ -119,6 +181,11 @@ pub enum Refusal {
 }
 
 /// Sent without being asked.
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "../../../apps/browser-extension/src/bindings/")
+)]
 #[derive(Serialize, Deserialize)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
 #[serde(tag = "event", rename_all = "snake_case")]
@@ -128,11 +195,19 @@ pub enum Event {
     /// From the app, after `Hello` and with every change.
     State(State),
     /// The user allowed this browser. The key is sent only once.
-    Allowed { key: Zeroizing<String> },
+    Allowed {
+        #[cfg_attr(test, ts(type = "string"))]
+        key: Zeroizing<String>,
+    },
     /// The user said no, or did not answer in time.
     Refused {},
 }
 
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "../../../apps/browser-extension/src/bindings/")
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct State {
     /// If not, the rest is empty.
@@ -140,17 +215,24 @@ pub struct State {
     pub open: bool,
     pub vault: Option<String>,
     /// Unix seconds at which the vault locks if nobody uses it.
+    #[cfg_attr(test, ts(type = "number | null"))]
     pub locks_at: Option<i64>,
     pub look: Option<Look>,
 }
 
 /// How the app looks, by the names that its own page uses.
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "../../../apps/browser-extension/src/bindings/")
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Look {
     pub theme: String,
     pub accent: String,
     pub logo: String,
     pub less_motion: bool,
+    pub solid_panels: bool,
 }
 
 /// Reads a question. A wrong one gets an answer if at least its number can be read.
@@ -191,7 +273,9 @@ mod tests {
             json!({"type": "connect", "name": "Firefox"}),
             json!({"type": "logins", "url": "https://example.com"}),
             json!({"type": "login", "url": "https://example.com", "login": "1"}),
-            json!({"type": "code", "url": "https://example.com", "login": "1"}),
+            json!({"type": "code", "url": "https://example.com", "login": "1", "fill": true}),
+            json!({"type": "check", "url": "u", "username": "", "password": "p", "login": null}),
+            json!({"type": "save", "url": "u", "username": "", "password": "p", "login": "1"}),
             json!({"type": "copy_code", "url": "https://example.com", "login": "1"}),
             json!({"type": "lock"}),
             json!({"type": "open"}),

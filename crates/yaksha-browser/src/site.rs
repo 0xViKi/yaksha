@@ -41,6 +41,11 @@ impl Site {
         Some(Self { encrypted, host, port: url.port_or_known_default()? })
     }
 
+    /// The address to keep in a login.
+    pub fn address(&self) -> String {
+        format!("{}://{}", if self.encrypted { "https" } else { "http" }, self.name())
+    }
+
     pub fn is_encrypted(&self) -> bool {
         self.encrypted
     }
@@ -128,6 +133,9 @@ mod tests {
         assert_eq!(name("https://www.example.com/a"), "example.com");
         assert_eq!(name("http://192.0.2.1:8080"), "192.0.2.1:8080");
         assert_eq!(name("http://example.com"), "example.com");
+        for address in ["https://example.com", "http://[2001:db8::1]:8080"] {
+            assert_eq!(Site::page(&format!("{address}/a")).unwrap().address(), address);
+        }
     }
 
     proptest! {

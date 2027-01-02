@@ -219,10 +219,13 @@ fn only_logins_for_this_address() {
 
     let ask = |app: &mut App, login: &str, copy| {
         let (url, login) = (PAGE.into(), login.into());
-        let ask = if copy { Ask::CopyCode { url, login } } else { Ask::Code { url, login } };
+        let ask =
+            if copy { Ask::CopyCode { url, login } } else { Ask::Code { url, login, fill: true } };
         app.browser_ask(browser, ask, NOW)
     };
-    let Outcome::Reply(Reply::Code { code, ends }) = ask(&mut app, &codes, false) else { panic!() };
+    let Outcome::Reply(Reply::Code { code, ends, .. }) = ask(&mut app, &codes, false) else {
+        panic!()
+    };
     assert!(code.len() == 6 && (NOW + 1..=NOW + 30).contains(&ends));
     assert!(matches!(ask(&mut app, &codes, true), Outcome::Copy(copied) if *copied == *code));
     assert!(matches!(ask(&mut app, &id, false), Outcome::Refuse(p) if p.code == Refusal::NotFound));
@@ -324,4 +327,103 @@ fn which_browsers_are_on() {
     let app = home.start();
     assert_eq!(app.browsers_on().iter().map(|b| b.name()).collect::<Vec<_>>(), ["Firefox"]);
     assert!(app.browsers(&[]).is_err(), "the page is behind the lock");
+}
+
+#[test]
+fn a_code_can_be_watched() {
+    let home = Home::new();
+    let (mut app, _) = home.with_vault();
+    let mut codes = login("Codes");
+    codes.fields = vec![field("one-time code", "JBSWY3DPEHPK3PXP", true)];
+    let id = app.save(&codes).unwrap().id;
+    let (browser, _) = allowed(&mut app);
+    std::thread::sleep(Duration::from_millis(50));
+    let left = app.locks_in(Instant::now()).unwrap();
+    let ask = Ask::Code { url: PAGE.into(), login: id, fill: false };
+    let answer = app.browser_ask(browser, ask, NOW);
+    assert!(matches!(answer, Outcome::Reply(Reply::Code { .. })));
+    assert!(app.locks_in(Instant::now()).unwrap() <= left, "this is not use");
+    assert!(app.browsers(&[]).unwrap().filled.is_empty());
+}
+
+#[test]
+fn the_last_used_login_comes_first() {
+    let home = Home::new();
+    let (mut app, _) = home.with_vault();
+    let first = app.save(&login("First")).unwrap().id;
+    let mut second = login("Second");
+    second.favourite = true;
+    app.save(&second).unwrap();
+    let (browser, _) = allowed(&mut app);
+    let order = |app: &mut App| {
+        let found = logins(app, browser, PAGE).unwrap();
+        found.into_iter().map(|login| login.title).collect::<Vec<_>>()
+    };
+    assert_eq!(order(&mut app), ["Second", "First"]);
+    password(&mut app, browser, PAGE, &first, NOW).unwrap();
+    assert_eq!(order(&mut app), ["First", "Second"]);
+    app.lock(LockReason::User);
+    app.unlock(PASSWORD).unwrap();
+    assert_eq!(order(&mut app), ["Second", "First"], "forgotten with the lock");
+}
+
+#[test]
+fn saving_what_was_typed() {
+    let home = Home::new();
+    let (mut app, _) = home.with_vault();
+    let (browser, _) = allowed(&mut app);
+    let check = |app: &mut App, username: &str, password: &str, login: Option<&str>| {
+        let (username, password) = (username.into(), password.to_owned().into());
+        let ask = Ask::Check { url: PAGE.into(), username, password, login: login.map(Into::into) };
+        match app.browser_ask(browser, ask, NOW) {
+            Outcome::Reply(reply) => reply,
+            _ => panic!("another answer"),
+        }
+    };
+    let save = |app: &mut App, url: &str, username: &str, password: &str, login: Option<&str>| {
+        let (username, password) = (username.into(), password.to_owned().into());
+        let ask = Ask::Save { url: url.into(), username, password, login: login.map(Into::into) };
+        match app.browser_ask(browser, ask, NOW) {
+            Outcome::Reply(Reply::Done {}) => Ok(()),
+            Outcome::Refuse(problem) => Err(problem.code),
+            _ => panic!("another answer"),
+        }
+    };
+    assert!(matches!(check(&mut app, "robin", "one", None), Reply::New {}));
+    save(&mut app, PAGE, "robin", "one", None).unwrap();
+    save(&mut app, PAGE, "robin", "one", None).unwrap();
+    let found = logins(&mut app, browser, PAGE).unwrap();
+    assert_eq!(found.len(), 1, "a second click saves nothing");
+    let id = found[0].id.as_str();
+    let item = app.item(id, None).unwrap();
+    assert_eq!(
+        (item.title.as_str(), item.urls[0].as_str()),
+        ("example.test", "https://example.test")
+    );
+
+    assert!(matches!(check(&mut app, " Robin", "one", None), Reply::Known {}));
+    assert!(matches!(check(&mut app, "", "one", None), Reply::Known {}));
+    assert!(matches!(check(&mut app, "mara", "one", None), Reply::New {}));
+    assert!(
+        matches!(check(&mut app, "robin", "two", None), Reply::Changed { login } if login.id == id)
+    );
+    assert!(matches!(check(&mut app, "", "two", None), Reply::Changed { login } if login.id == id));
+    save(&mut app, PAGE, "robin", "two", Some(id)).unwrap();
+    assert_eq!(password(&mut app, browser, PAGE, id, NOW).unwrap(), "two");
+    assert_eq!(app.item(id, None).unwrap().versions, 2, "the old password is kept");
+
+    // With two logins and no username, only the one that was filled can be meant.
+    save(&mut app, PAGE, "mara", "three", None).unwrap();
+    assert!(matches!(check(&mut app, "", "four", None), Reply::New {}));
+    assert!(
+        matches!(check(&mut app, "", "four", Some(id)), Reply::Changed { login } if login.id == id)
+    );
+
+    let elsewhere = "https://evil.test/";
+    assert_eq!(save(&mut app, elsewhere, "robin", "x", Some(id)), Err(Refusal::NotFound));
+    assert_eq!(save(&mut app, PAGE, "robin", "", None), Err(Refusal::Invalid));
+    assert_eq!(save(&mut app, "file:///a", "robin", "x", None), Err(Refusal::Invalid));
+    assert_eq!(save(&mut app, PAGE, "robin", &"x".repeat(5000), None), Err(Refusal::Invalid));
+    app.lock(LockReason::User);
+    assert_eq!(save(&mut app, PAGE, "robin", "x", None), Err(Refusal::Locked));
 }

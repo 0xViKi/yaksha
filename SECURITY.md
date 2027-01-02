@@ -17,6 +17,10 @@ No password manager can protect an unlocked vault on a computer controlled by an
 - Closing the window keeps Yaksha running with the vault open, until the usual timer, sleep or screen lock. Settings can lock it or end Yaksha instead.
 - Browsers can reach Yaksha only after you turn them on in Settings. A browser that you allowed gets the login for any address it names while the vault is open, so a taken-over browser can ask for many, one at a time. More than 20 different addresses in a minute end its permission.
 - The browser keeps the key of its permission in its own profile. A program running as the same user can read it there, or talk to Yaksha in the same way as the browser.
+- The extension can read and change every website, because a login form can be anywhere. Once it has filled a password, the password belongs to that page and everything that runs in it.
+- A website can try to trick you into pressing Fill without seeing it. Yaksha checks that its bar is in view and uncovered before a click counts. That makes the trick hard, not impossible, and it could only ever get logins saved for that website.
+- A login that you type is kept in the browser's memory for up to two minutes, so that Yaksha can offer to save it. It is never written to disk by Yaksha.
+- Login forms inside another website's frame are not filled.
 - Linux has no way to keep a window out of screenshots.
 - Backups open with the vault's own master password or recovery key at the time of the backup. Changing the password does not change older ones, unless you say that somebody may know it, or you used the recovery key. Then Yaksha locks the history again, and drives that are away when they return.
 - Forgetting an item and locking backups again can't reach copies that were made outside Yaksha. A drive can keep traces of files that were replaced.

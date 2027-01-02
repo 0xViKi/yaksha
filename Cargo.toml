@@ -31,7 +31,7 @@ subtle = "2.6"
 tempfile = "3"
 thiserror = "2"
 time = { version = "0.3.55", features = ["formatting", "macros", "parsing"] }
-ts-rs = "12"
+ts-rs = { version = "12", features = ["no-serde-warnings"] }
 unicode-normalization = "0.1"
 url = "2.5"
 widestring = "1"
