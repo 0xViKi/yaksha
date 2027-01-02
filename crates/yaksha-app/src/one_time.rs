@@ -326,6 +326,17 @@ mod tests {
         );
     }
 
+    proptest::proptest! {
+        /// A page can hold any link, and the user may copy it into an item.
+        #[test]
+        fn nothing_makes_it_panic(link in "(otpauth://totp/)?\\PC{0,20}[?]?(secret=[A-Z2-7]{0,40})?&?\\PC{0,30}") {
+            if let Ok(key) = CodeKey::parse(&link) {
+                let code = key.code_at(i64::MAX - 200).code;
+                proptest::prop_assert!((6..=8).contains(&code.len()));
+            }
+        }
+    }
+
     fn refused(text: &str) -> String {
         CodeKey::parse(text).err().expect(text).message
     }

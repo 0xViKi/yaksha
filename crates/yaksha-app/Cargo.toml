@@ -17,6 +17,7 @@ sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 time.workspace = true
+yaksha-browser.workspace = true
 yaksha-crypto.workspace = true
 yaksha-history.workspace = true
 yaksha-vault.workspace = true
@@ -24,6 +25,7 @@ zeroize.workspace = true
 zxcvbn.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
 # Writes the types that the page uses. They are checked in, so the page builds without Rust.
 ts-rs.workspace = true
 

@@ -6,6 +6,7 @@
 
 mod app;
 mod backup;
+mod browser;
 mod error;
 mod generator;
 mod health;
@@ -23,6 +24,9 @@ mod view;
 pub use app::{App, Closing, CopyText, Dirs, LockReason, Notice, Screen, Status, VaultView};
 pub use backup::{
     BackupKind, BackupSource, BackupStatus, BackupView, PickedView, PlaceView, Report,
+};
+pub use browser::{
+    AllowedView, BrowserView, BrowsersView, Connection, FilledView, Outcome, PairingView,
 };
 pub use error::{AppError, Code};
 pub use generator::{Generated, GeneratorOptions, Group, LetterCase, Strength, generate, strength};
