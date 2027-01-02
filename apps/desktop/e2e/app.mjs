@@ -132,13 +132,16 @@ class User {
     assert.fail(`still in memory:\n${left.join("\n")}`);
   }
 
-  /** Where a text is in the memory of the app and of the web engine's processes: the process, and what is around it. */
+  /**
+   * Where a text is in the memory of the app and of the web engine's processes: the process, and what is around it.
+   * The driver typed the password to create the vault and still runs, but it is a tool of these tests.
+   */
   async copies(text) {
     const found = [];
     for (const pid of (await readdir("/proc")).filter((name) => /^\d+$/.test(name))) {
       const ours = await readFile(`/proc/${pid}/environ`, "utf8").catch(() => "");
       const command = await readFile(`/proc/${pid}/comm`, "utf8").catch(() => "");
-      if (!ours.split("\0").includes(`HOME=${this.home}`) || !/^(yaksha|WebKit)/.test(command)) continue;
+      if (!ours.split("\0").includes(`HOME=${this.home}`) || !/^(yaksha|WebKit(?!WebDriver))/.test(command)) continue;
       const memory = await open(`/proc/${pid}/mem`).catch(() => null);
       if (!memory) continue;
       const pages = await open(`/proc/${pid}/pagemap`);
@@ -227,11 +230,12 @@ class App {
   /** Waits, and on failure says what the page shows. Everything in it is made up. */
   async wait(condition, time = WAIT, message = "") {
     // The page may redraw while the driver looks at it. That only means: not yet.
-    const look = typeof condition !== "function" ? condition : async () => {
+    // Locking also loads it again, and what the driver was just looking for goes with the old page.
+    const look = async () => {
       try {
-        return await condition();
+        return await (typeof condition === "function" ? condition() : condition.fn(this.driver));
       } catch (cause) {
-        if (cause instanceof error.StaleElementReferenceError) return false;
+        if (cause instanceof error.StaleElementReferenceError || cause instanceof error.NoSuchFrameError) return false;
         throw cause;
       }
     };
