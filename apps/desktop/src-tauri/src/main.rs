@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod browsers;
 mod clipboard;
 mod commands;
 mod tray;
@@ -17,6 +18,7 @@ use yaksha_app::{App, AppError, Closing, Dirs, LockReason, Looked, Screen};
 use yaksha_screen::Event;
 use zeroize::Zeroizing;
 
+use browsers::Browsers;
 use clipboard::Clipboard;
 use tray::Tray;
 use window::{LABEL as WINDOW, Shape};
@@ -63,6 +65,7 @@ fn lock(handle: &AppHandle, reason: LockReason) {
 fn after_lock(handle: &AppHandle) {
     handle.state::<Yaksha>().clipboard().clear();
     handle.state::<Tray>().show(false);
+    browsers::tell(handle);
     if let Some(window) = handle.get_webview_window(WINDOW) {
         let _ = window.reload();
     }
@@ -140,6 +143,7 @@ fn every_second(handle: &AppHandle) {
         return after_lock(handle);
     }
     handle.state::<Tray>().show(unlocked);
+    browsers::tell(handle);
     let Some(window) = handle.get_webview_window(WINDOW) else { return };
     if minimise_locks && window.is_minimized().unwrap_or(false) {
         lock(handle, LockReason::Minimised);
@@ -170,6 +174,7 @@ fn watch_places(handle: &AppHandle) {
 fn set_up(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let paths = tauri.path();
     let dirs = Dirs { data: paths.app_data_dir()?.join("data"), config: paths.app_config_dir()? };
+    let browsers = Browsers::new(dirs.data.clone());
     let mut app = App::new(dirs, yaksha_crypto::calibrate)?;
     app.looked(Looked::default());
     let preferences = app.preferences().clone();
@@ -178,6 +183,7 @@ fn set_up(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         clipboard: Mutex::default(),
         backups: Mutex::default(),
     });
+    tauri.manage(browsers);
     tauri.manage(Tray::new(tauri));
     tauri.manage(window::build(tauri, &preferences)?);
 
@@ -189,6 +195,9 @@ fn set_up(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         };
         lock(&handle, reason);
     });
+    if let Err(error) = browsers::refresh(tauri.handle()) {
+        eprintln!("{error}");
+    }
     let handle = tauri.handle().clone();
     thread::spawn(move || watch_places(&handle));
     let handle = tauri.handle().clone();
@@ -217,9 +226,11 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::accept_older_file,
             commands::add_place,
+            commands::allow_browser,
             commands::backups,
             commands::bring_back,
             commands::browse,
+            commands::browsers,
             commands::cancel_key,
             commands::change_password,
             commands::check_history,
@@ -252,6 +263,8 @@ fn main() {
             commands::print_recovery_sheet,
             commands::quit,
             commands::recover,
+            commands::refuse_browser,
+            commands::remove_browser,
             commands::remove_moved_file,
             commands::remove_place,
             commands::rename_folder,
@@ -263,6 +276,7 @@ fn main() {
             commands::save,
             commands::save_recovery_sheet,
             commands::select_vault,
+            commands::set_browser,
             commands::set_favourite,
             commands::set_history_limit,
             commands::setup_places,

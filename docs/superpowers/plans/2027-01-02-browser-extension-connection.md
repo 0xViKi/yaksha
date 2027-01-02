@@ -26,17 +26,17 @@ Saving logins comes with the bar in number 3. Chosen fields, the generator butto
 
 ## Tasks
 
-- [ ] **1. Addresses, messages and frames**, new crate `crates/yaksha-browser`
+- [x] **1. Addresses, messages and frames**, new crate `crates/yaksha-browser`
   - `Site::saved(text) -> Option<Site>`, `Site::page(url) -> Option<Site>`, equality, `is_encrypted()`; `Request { id, ask: Ask }`, `Answer { id, reply | error }`, `Event::{App, State}`; `read_frame`, `write_frame`
   - Tests: a table of good and hostile addresses; each message type; wrong types, unknown fields, sizes, cut-off frames. Fuzz targets `browser_message` and `address`
-- [ ] **2. Browsers on this computer**, `crates/yaksha-browser/src/hosts.rs`, `channel.rs`
+- [x] **2. Browsers on this computer**, `crates/yaksha-browser/src/hosts.rs`, `channel.rs`
   - `Browser` (six), `Hosts::{found, set, refresh}`, `Channel::{listen, connect}`
   - Tests: files for each browser; off removes only its own; Windows' shared entry; a round trip in both directions at once
-- [ ] **3. Bridge**, new crate `crates/yaksha-bridge`
+- [x] **3. Bridge**, new crate `crates/yaksha-bridge`
   - Tests: the real program with a pretend app: passes frames on, says when the app goes and comes, answers by itself without the app, ends with the browser
-- [ ] **4. Rules**, `crates/yaksha-app/src/browser.rs`
+- [x] **4. Rules**, `crates/yaksha-app/src/browser.rs`
   - `App::browser_ask(&mut BrowserSession, Ask, now) -> Outcome`, `pairing`, `allow_browser(code)`, `refuse_browser`, `remove_browser`, `browsers`
   - Tests: nothing before it is allowed; only the exact address; the timer; 20 addresses a minute; locking ends the list of filled sites
-- [ ] **5. Window side**, `src-tauri/src/browsers.rs`, commands, the bridge beside the app in every build
-- [ ] **6. Screens:** the question with the code, Settings section "Browsers"
-- [ ] **7. Window tests with `e2e/pretend-browser.mjs`, documents, pictures, pull request**
+- [x] **5. Window side**, `src-tauri/src/browsers.rs`, commands, the bridge beside the app in every build
+- [x] **6. Screens:** the question with the code, Settings section "Browsers"
+- [x] **7. Window tests with `e2e/pretend-browser.mjs`, documents, pictures, pull request**

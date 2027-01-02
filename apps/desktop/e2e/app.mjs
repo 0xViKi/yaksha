@@ -138,7 +138,15 @@ class App {
 
   async gone(text) {
     const locator = By.xpath(`//*[text()[contains(normalize-space(.), ${quote(text)})]]`);
-    await this.wait(async () => !(await this.driver.findElements(locator)).length, WAIT, `still there: ${text}`);
+    await this.wait(async () => {
+      try {
+        return !(await this.driver.findElements(locator)).length;
+      } catch (cause) {
+        // It went away while the driver looked at it.
+        if (cause instanceof error.StaleElementReferenceError) return false;
+        throw cause;
+      }
+    }, WAIT, `still there: ${text}`);
   }
 
   /** Presses a button by the name a screen reader gives it. In an open dialog, only there. */

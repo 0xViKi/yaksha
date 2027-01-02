@@ -586,6 +586,9 @@
   .place-list p { font-size: 0.9375rem; }
   .copy-list li { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.5rem 0.5rem 1rem; }
   .copy-list li > span { flex: 1; }
+  .given { display: grid; gap: 0.5rem; }
+  .given li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; overflow-wrap: anywhere; }
+  .pairing-code { margin: 1rem 0; padding: 0.75rem; text-align: center; font: 700 2.5rem/1.3 var(--font-secret); letter-spacing: 0.08em; color: var(--accent); background: var(--field); border: 1px solid var(--line); border-radius: 9px; }
   .choice-list { display: grid; gap: 0.5rem; max-height: 13rem; overflow-y: auto; padding: 0.25rem; margin: -0.25rem; }
   .history { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1.25rem; }
   .history > div { display: grid; gap: 1rem; align-content: start; }

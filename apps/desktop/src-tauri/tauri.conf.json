@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "identifier": "io.github.0xviki.yaksha",
   "build": {
-    "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build",
+    "beforeDevCommand": "npm run bridge && npm run dev",
+    "beforeBuildCommand": "npm run bridge && npm run build",
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist"
   },
@@ -30,6 +30,7 @@
   "bundle": {
     "active": true,
     "targets": ["deb", "appimage", "nsis", "dmg"],
+    "externalBin": ["binaries/yaksha-bridge"],
     "category": "Utility",
     "shortDescription": "An offline password manager. Unaudited test build.",
     "license": "Apache-2.0",

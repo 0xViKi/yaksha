@@ -4,6 +4,11 @@ all-features = true
 [licenses]
 # Permissive licences that are compatible with Yaksha's Apache 2.0.
 allow = ["Apache-2.0", "MIT", "BSD-3-Clause", "Unicode-3.0", "Zlib"]
+# Parts of the pipe library for Windows. 0BSD asks for nothing at all.
+exceptions = [
+    { allow = ["0BSD"], crate = "doctest-file" },
+    { allow = ["0BSD"], crate = "recvmsg" },
+]
 private = { ignore = false }
 
 [bans]

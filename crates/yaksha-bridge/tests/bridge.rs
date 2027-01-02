@@ -8,6 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use tempfile::TempDir;
 use yaksha_browser::{LIMIT, Roots, Stream, listen, read_frame, write_frame};
 
 const WAIT: Duration = Duration::from_secs(20);
@@ -68,6 +69,12 @@ impl Drop for Browser {
     }
 }
 
+/// Short, because the path of a socket has a limit, which macOS' usual folder would pass.
+fn home_folder() -> TempDir {
+    let folder = if cfg!(windows) { std::env::temp_dir() } else { "/tmp".into() };
+    tempfile::Builder::new().prefix("y").tempdir_in(folder).unwrap()
+}
+
 /// The app's folder, as the bridge finds it below this home.
 fn app_folder(home: &Path) -> PathBuf {
     let data = if cfg!(target_os = "macos") {
@@ -87,8 +94,7 @@ fn hear(app: &Stream) -> Value {
 
 #[test]
 fn messages_pass_while_the_app_comes_and_goes() {
-    // Short, because the path of a socket has a limit.
-    let home = tempfile::Builder::new().prefix("y").tempdir().unwrap();
+    let home = home_folder();
     let folder = app_folder(home.path());
     let mut browser = Browser::start(home.path());
     assert_eq!(browser.hear(), json!({"event": "app", "running": false}));
@@ -112,7 +118,7 @@ fn messages_pass_while_the_app_comes_and_goes() {
 
 #[test]
 fn it_ends_with_the_browser() {
-    let home = tempfile::Builder::new().prefix("y").tempdir().unwrap();
+    let home = home_folder();
     let folder = app_folder(home.path());
     let listener = listen(&folder, Path::new("yaksha")).unwrap();
     let mut browser = Browser::start(home.path());
@@ -128,7 +134,7 @@ fn it_ends_with_the_browser() {
 
 #[test]
 fn wrong_messages() {
-    let home = tempfile::Builder::new().prefix("y").tempdir().unwrap();
+    let home = home_folder();
     app_folder(home.path());
     let mut browser = Browser::start(home.path());
     browser.hear();
@@ -143,7 +149,7 @@ fn wrong_messages() {
 
 #[test]
 fn it_starts_the_app() {
-    let home = tempfile::Builder::new().prefix("y").tempdir().unwrap();
+    let home = home_folder();
     let folder = app_folder(home.path());
     let mut browser = Browser::start(home.path());
     browser.hear();

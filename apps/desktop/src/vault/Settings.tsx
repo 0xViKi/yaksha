@@ -1,4 +1,4 @@
-import { Clipboard, FileLock2, History, Info, KeyRound, Keyboard, Lock, type LucideIcon, Palette } from "lucide-react";
+import { AppWindow, Clipboard, FileLock2, History, Info, KeyRound, Keyboard, Lock, type LucideIcon, Palette } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import type { Accent } from "../bindings/Accent";
@@ -8,14 +8,16 @@ import { duration } from "../format";
 import { asError, call, changePreferences } from "../ipc";
 import { NewPassword, problemWith } from "../locked/NewPassword";
 import { Button, Check, Confirm, Form, Message, Panel, PasswordField, Segments, Select, useAction, useToast } from "../ui";
+import { Browsers } from "./Browsers";
 
-export type Section = "look" | "locking" | "copying" | "vault" | "password" | "versions" | "keys" | "about";
+export type Section = "look" | "locking" | "copying" | "browsers" | "vault" | "password" | "versions" | "keys" | "about";
 type Props = { status: Status; refresh: () => Promise<void>; update: (part: Partial<Preferences>) => void };
 
 const SECTIONS: Record<Section, { name: string; icon: LucideIcon; show: (props: Props) => React.ReactNode }> = {
   look: { name: "Look", icon: Palette, show: Look },
   locking: { name: "Locking", icon: Lock, show: Locking },
   copying: { name: "Copying and privacy", icon: Clipboard, show: Copying },
+  browsers: { name: "Browsers", icon: AppWindow, show: Browsers },
   vault: { name: "Vault file", icon: FileLock2, show: VaultFile },
   password: { name: "Password and recovery", icon: KeyRound, show: Password },
   versions: { name: "Older versions", icon: History, show: Versions },

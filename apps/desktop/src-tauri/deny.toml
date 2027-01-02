@@ -14,8 +14,13 @@ allow = [
     "Unicode-3.0",
     "Zlib",
 ]
-# Loads the tray library on Linux. ISC asks for the same as MIT.
-exceptions = [{ allow = ["ISC"], crate = "libloading" }]
+exceptions = [
+    # Loads the tray library on Linux. ISC asks for the same as MIT.
+    { allow = ["ISC"], crate = "libloading" },
+    # Parts of the pipe library for Windows. 0BSD asks for nothing at all.
+    { allow = ["0BSD"], crate = "doctest-file" },
+    { allow = ["0BSD"], crate = "recvmsg" },
+]
 private = { ignore = false }
 
 [bans]
