@@ -215,8 +215,17 @@ class App {
 
   /** Waits, and on failure says what the page shows. Everything in it is made up. */
   async wait(condition, time = WAIT, message = "") {
+    // The page may redraw while the driver looks at it. That only means: not yet.
+    const look = typeof condition !== "function" ? condition : async () => {
+      try {
+        return await condition();
+      } catch (cause) {
+        if (cause instanceof error.StaleElementReferenceError) return false;
+        throw cause;
+      }
+    };
     try {
-      return await this.driver.wait(condition, time, message);
+      return await this.driver.wait(look, time, message);
     } catch (cause) {
       await this.picture(`failed-${Date.now()}`);
       const page = await this.driver.executeScript("return document.body.innerText").catch(String);
@@ -234,15 +243,7 @@ class App {
 
   async gone(text) {
     const locator = By.xpath(`//*[text()[contains(normalize-space(.), ${quote(text)})]]`);
-    await this.wait(async () => {
-      try {
-        return !(await this.driver.findElements(locator)).length;
-      } catch (cause) {
-        // It went away while the driver looked at it.
-        if (cause instanceof error.StaleElementReferenceError) return false;
-        throw cause;
-      }
-    }, WAIT, `still there: ${text}`);
+    await this.wait(async () => !(await this.driver.findElements(locator)).length, WAIT, `still there: ${text}`);
   }
 
   /** Presses a button by the name a screen reader gives it. In an open dialog, only there. */

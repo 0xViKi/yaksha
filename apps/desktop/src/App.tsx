@@ -36,8 +36,8 @@ export function App() {
   return (
     <Frame preferences={status?.preferences}>
       {screen()}
-      <Pairing />
-      <Wishes />
+      {/* Right after unlocking, the old page is about to go, and an answer given there would be lost. */}
+      {status?.screen === "open" && <><Pairing /><Wishes /></>}
       {status && <KeepsRunning lockAfter={status.preferences.lock_after} open={status.screen === "open"} />}
     </Frame>
   );

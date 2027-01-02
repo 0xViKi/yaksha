@@ -44,16 +44,16 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
   });
 
   await step("too many wrong passwords make the next one wait", async () => {
-    for (let i = 0; i < 6; i++) {
+    // The first waits are short, and can be over before a slow driver looks. Each further guess makes the next one longer.
+    for (let i = 0; ; i++) {
+      assert.ok(i < 10, "ten wrong passwords, and no wait");
       await app.fill("Master password", `wrong guess number ${i}`);
-      const button = await app.driver.findElement(By.xpath("//button[normalize-space(.)='Unlock']"));
-      if (!(await button.isEnabled())) break;
-      await button.click();
+      await app.press("Unlock");
       // The field is emptied once the guess was judged. The message can still be from the guess before.
       await app.wait(async () => !(await (await app.input("Master password")).getAttribute("value")), 20_000, "no answer to the guess");
-      await app.find(By.css("[role=alert]"));
+      const answer = await app.wait(async () => (await app.driver.findElements(By.css("[role=alert]")))[0]?.getText(), 20_000, "no message");
+      if (answer.startsWith("Too many wrong tries.")) break;
     }
-    await app.see("Too many wrong tries.");
   });
 
   await step("starting again during setup of a key keeps the old password", async () => {
