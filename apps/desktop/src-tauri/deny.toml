@@ -14,6 +14,8 @@ allow = [
     "Unicode-3.0",
     "Zlib",
 ]
+# Loads the tray library on Linux. ISC asks for the same as MIT.
+exceptions = [{ allow = ["ISC"], crate = "libloading" }]
 private = { ignore = false }
 
 [bans]
