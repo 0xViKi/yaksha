@@ -42,7 +42,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
   const [section, setSection] = useState<Section>("look");
   const [unsaved, setUnsaved] = useState(false);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
-  const [overlay, setOverlay] = useState<"generator" | "commands" | null>(null);
+  const [asking, setAsking] = useState(false);
   const [changes, setChanges] = useState(0);
   /** Newest first, and only until the vault locks. */
   const [used, setUsed] = useState<string[]>([]);
@@ -185,7 +185,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
       else toast("Choose an item first.");
     };
     const acts: Record<string, () => void> = event.shiftKey ? { u: () => copyPart("website") } : {
-      k: () => setOverlay("commands"),
+      k: () => setAsking(true),
       f: () => {
         if (home) choose(ALL);
         requestAnimationFrame(() => requestAnimationFrame(() => filter.current?.focus()));
@@ -221,7 +221,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
       <div className={`vault ${arriving ? "arriving" : ""} ${compact ? "narrow-side" : ""}`}>
         <Sidebar current={page} place={place} browse={browse} compact={compact} setCompact={(compact) => prefer({ sidebar: compact ? "compact" : "full" })} shut={status.preferences.explorer_shut} setShut={(explorer_shut) => prefer({ explorer_shut })}
           go={go} choose={choose} changed={changed} findings={findings} alarm={!!status.backup.problem} />
-        <Bar ask={() => setOverlay("commands")} create={create} lock={lock} lockAfter={status.preferences.lock_after} unsaved={unsaved} />
+        <Bar ask={() => setAsking(true)} create={create} lock={lock} lockAfter={status.preferences.lock_after} unsaved={unsaved} />
         <div className="body">
           {shown.kind === "settings" ? (
             <Settings status={status} refresh={refresh} section={section} setSection={setSection} />
@@ -243,7 +243,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
                 <Items browse={recents} view={view} title={place.kind === "recent" ? "Recently used" : titleOf(view, browse)} mode={mode} density={density} text={text} setText={setText} filterRef={filter}
                   selected={shown.id} setMode={(mode) => prefer({ views: { ...views, [place.kind]: mode } })} />
               )}
-              {mode === "split" && !empty && <Divider width={list_width} set={(list_width) => prefer({ list_width })} />}
+              {mode === "split" && (inItem || !empty) && <Divider width={list_width} set={(list_width) => prefer({ list_width })} />}
               {(inItem || (mode === "split" && !empty)) && (
                 <Panel as="div" className="detail" inside="detail-inside" aria-label="Item">
                   {shown.kind === "item" && shown.id && (
@@ -273,8 +273,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
           )}
         </div>
 
-        {overlay === "commands" && <CommandBar commands={commands} used={used} onClose={() => setOverlay(null)} />}
-        {overlay === "generator" && <Dialog title="Generator" onClose={() => setOverlay(null)}><Generator /></Dialog>}
+        {asking && <CommandBar commands={commands} used={used} onClose={() => setAsking(false)} />}
         {leaving && (
           <Confirm title="Discard your changes?" text="This item has changes that aren't saved." yes="Discard" danger
             action={leaving} onClose={() => setLeaving(null)} />
@@ -333,7 +332,7 @@ function useHealth(changes: number) {
 
 function Welcome({ create }: { create: () => void }) {
   return (
-    <Panel className="empty-vault">
+    <Panel as="main" className="empty-vault">
       <div className="empty">
         <h1>Your vault is ready</h1>
         <p>Add your first item. Use made-up passwords until Yaksha has been checked.</p>

@@ -1,6 +1,5 @@
 import { Code, KeyRound, type LucideIcon, Shapes, StickyNote } from "lucide-react";
 
-import type { View } from "../bindings/View";
 
 export type ItemType = "login" | "note" | "api_key" | "custom";
 
@@ -28,4 +27,3 @@ export function fieldLabel(name: string): string {
   return main?.label ?? name;
 }
 
-export const sameView = (a: View, b: View) => JSON.stringify(a) === JSON.stringify(b);

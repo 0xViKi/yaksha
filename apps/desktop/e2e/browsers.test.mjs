@@ -69,7 +69,7 @@ test("a browser gets one login at a time, and only after it is allowed", async (
     const now = await browser.event(state((event) => event.allowed && event.open));
     await app.gone("Allow a browser?");
     await app.settled();
-    assert.equal(now.look.accent, "violet");
+    assert.equal(now.look.accent, "fusion");
     assert.ok(now.locks_at > Date.now() / 1000);
   });
 

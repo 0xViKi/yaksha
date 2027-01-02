@@ -145,7 +145,7 @@ function HealthWidget({ health, choose }: Props) {
       <div>
         <HealthBar health={health} />
         <ul className="legend">
-          {KINDS.map((kind) => <li key={kind} data-kind={kind}><i className={`dot ${kind}`} /><button type="button" disabled={!health?.[kind]} onClick={() => choose({ kind })}>{health?.[kind] ?? 0} {TROUBLES[kind].name.toLowerCase()}</button></li>)}
+          {KINDS.map((kind) => <li key={kind} data-kind={kind}><i className={`dot ${kind}`} /><button type="button" disabled={!health?.[kind]} onClick={() => choose({ kind })}>{`${health?.[kind] ?? 0} ${TROUBLES[kind].name.toLowerCase()}`}</button></li>)}
         </ul>
       </div>
     </div>

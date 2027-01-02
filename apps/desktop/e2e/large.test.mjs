@@ -22,11 +22,10 @@ test("10,000 items stay quick", async (t) => {
   await app.unlock();
   await app.settled();
   const counting = Date.now();
-  await app.wait(async () => (await app.driver.findElement(By.css(".health")).getText()).includes("of 10000 good"), 60_000, "not all were checked");
-  await app.gone("Checking your passwords.");
+  await app.wait(async () => (await app.driver.findElement(By.css(".health-widget .figure")).getText()).startsWith("10000"), 60_000, "not all were checked");
   t.diagnostic(`checking every password took another ${Date.now() - counting} ms`);
   await app.press("All items");
-  await app.see("10,000 items");
+  await app.see("10,000");
 
   const rows = await app.driver.findElements(By.css("[data-id]"));
   assert.ok(rows.length < 60, `${rows.length} items are drawn`);

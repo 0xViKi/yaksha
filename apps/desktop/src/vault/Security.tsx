@@ -112,7 +112,7 @@ export function Security({ status, browse, health, choose, settings, backups }: 
                   const { icon: Icon, level, word, name } = TROUBLES[kind];
                   return (
                     <button key={kind} type="button" role="tab" aria-selected={kind === shown} className={level} onClick={() => setAt(kind)}>
-                      <Icon size={18} aria-hidden /><span><strong>{health![kind]} {name.toLowerCase()}</strong><small>{word} priority</small></span>
+                      <Icon size={18} aria-hidden /><span><strong>{`${health![kind]} ${name.toLowerCase()}`}</strong><small>{word} priority</small></span>
                     </button>
                   );
                 })}

@@ -4,9 +4,11 @@ import { CloseButton, useWindowSize } from "../frame";
 import { Mark, Wordmark } from "../Mark";
 import { Panel } from "../ui";
 
-/** The space around the box for its glow, on all sides together. In rem, like the widths. */
+/** The space around the box for its shadow, on all sides together. In rem, like the widths. */
 const AROUND = 3;
-const WIDTH = { small: 27, wide: 41 };
+const WIDTH = { small: 24, wide: 41 };
+/** The lines above and below, in pixels. */
+const EDGE = 2;
 
 /** One glass box on the user's desktop. Used whenever the vault is not open. */
 export function Scene(
@@ -30,7 +32,7 @@ export function Scene(
     if (!element) return;
     const measure = () => {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      setSize([Math.ceil((width + AROUND) * rem), Math.ceil(element.offsetHeight + AROUND * rem)]);
+      setSize([Math.ceil((width + AROUND) * rem), Math.ceil(element.offsetHeight + AROUND * rem) + EDGE]);
     };
     const observer = new ResizeObserver(measure);
     observer.observe(element);

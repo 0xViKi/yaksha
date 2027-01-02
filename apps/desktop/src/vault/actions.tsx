@@ -30,20 +30,19 @@ export const burnOf = (id: string, what: What) => `${id} ${what}`;
 
 /** Copy buttons for the parts that an item has. */
 export function CopyButtons(
-  { row, parts = EVERY, named, tabIndex, bar }: { row: Row; parts?: What[]; named?: boolean; tabIndex?: number; bar?: boolean },
+  { row, parts = EVERY, tabIndex }: { row: Row; parts?: What[]; tabIndex?: number },
 ) {
   const { copy } = useItemActions();
   const burning = useBurning();
   return (
-    <div className={`copy-buttons ${named ? "named" : ""}`}>
+    <div className="copy-buttons">
       {parts.filter((what) => PARTS[what].has(row)).map((what) => {
-        const { name, icon: Icon, keys } = PARTS[what];
-        const label = bar ? `Copy ${name.toLowerCase()} (${keys})` : `Copy ${name.toLowerCase()} of ${row.title}`;
+        const { name, icon: Icon } = PARTS[what];
+        const label = `Copy ${name.toLowerCase()} of ${row.title}`;
         return (
-          <button key={what} type="button" className={`copy-button ${burning === burnOf(row.id, what) ? "copied" : ""}`} aria-label={label} title={bar ? label : `Copy ${name.toLowerCase()}`}
+          <button key={what} type="button" className={`copy-button ${burning === burnOf(row.id, what) ? "copied" : ""}`} aria-label={label} title={`Copy ${name.toLowerCase()}`}
             tabIndex={tabIndex} onClick={() => copy(row.id, row.title, what)}>
             <Icon size={20} aria-hidden /><Tick className="tick" size={20} aria-hidden />
-            {named && <span>{name}</span>}
             <Fuse what={burnOf(row.id, what)} />
           </button>
         );

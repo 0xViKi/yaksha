@@ -11,7 +11,7 @@ import { Button, Check, Dialog, Form, IconButton, Message, PasswordField, Streng
 import { ItemIcon } from "./actions";
 import { History } from "./History";
 import { LargeType } from "./LargeType";
-import { folderOptions } from "./Places";
+import { folderOptions } from "./folders";
 import { fieldLabel } from "./types";
 
 export function Detail(

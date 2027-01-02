@@ -9,7 +9,7 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
   await app.createVault();
 
   await step("with the screen, even while an item is being written", async () => {
-    await app.press("New");
+    await app.press("New item");
     await app.fill("Name", "Half written");
     await app.lockScreen();
     await app.see("Locked with the computer's screen.");
@@ -18,8 +18,7 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
 
   await step("after nobody used it, with a warning first", async () => {
     await app.unlock();
-    await app.press("Settings");
-    await app.press("Locking");
+    await app.settings("Security");
     await app.choose("Keep the vault open", "Until nobody uses it for 30 s");
     await app.wait(async () => {
       const alert = await app.driver.findElements(By.css(".lock-control [role=alert]"));
@@ -33,8 +32,8 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
 
   await step("copied passwords leave the clipboard when it locks", async () => {
     await app.unlock();
-    await app.press("Generate");
-    await app.find(By.css("dialog output:not(:empty)"));
+    await app.press("Password generator");
+    await app.find(By.css(".gen-page output:not(:empty)"));
     await app.press("Copy");
     await app.see("copied");
     assert.notEqual(await app.clipboard(), "");
@@ -73,8 +72,7 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
       }
       return false;
     }, 60_000, "it did not unlock");
-    await app.press("Settings");
-    await app.press("Password and recovery");
+    await app.settings("Authentication");
     await app.fill("Current master password", PASSWORD);
     await app.fill("New master password", "a different made up phrase");
     await app.fill("Type it again", "a different made up phrase");

@@ -8,7 +8,7 @@ import type { View } from "../bindings/View";
 import { Mark } from "../Mark";
 import { Plate } from "../motion";
 import { PRODUCT } from "../product";
-import { FolderDialog } from "./Places";
+import { FolderDialog } from "./folders";
 import { type ItemType, TYPES } from "./types";
 
 export type Stop = "dashboard" | "vault" | "generator" | "security" | "backups" | "settings";
@@ -69,11 +69,11 @@ export function Sidebar(props: Props) {
               onPointerLeave={() => stop === "vault" && close(180)}>
               {current === stop && <Plate group={`stops-${compact}`} />}
               <button type="button" className="stop" data-stop={stop} data-tip={compact && !(stop === "vault" && fly) ? name : undefined} title={compact ? undefined : keys}
-                aria-label={compact ? name : undefined} aria-current={current === stop ? "page" : undefined}
+                aria-current={current === stop ? "page" : undefined}
                 aria-expanded={compact && stop === "vault" ? fly : undefined} onClick={() => go(stop)}>
                 <Icon size={19} aria-hidden /><span className="name">{name}</span>
-                {n > 0 && <span className="badge" aria-label={`${n} findings`}>{n}</span>}
-                {stop === "backups" && alarm && <span className="badge" aria-label="Look at your backups">!</span>}
+                {n > 0 && <><span className="badge" aria-hidden>{n}</span><span className="only-heard">{` ${n} findings`}</span></>}
+                {stop === "backups" && alarm && <><span className="badge" aria-hidden>!</span><span className="only-heard"> Look at your backups</span></>}
               </button>
               {stop === "vault" && compact && fly && <div className="flyout"><Explorer {...props} /></div>}
               {stop === "vault" && !compact && (
@@ -86,9 +86,9 @@ export function Sidebar(props: Props) {
           );
         })}
       </ul>
-      <button type="button" className="stop fold" data-tip={compact ? "Expand side bar" : undefined} aria-label={compact ? "Expand side bar" : undefined}
+      <button type="button" className="stop fold" data-tip={compact ? "Expand side bar" : undefined}
         onClick={() => setCompact(!compact)}>
-        {compact ? <PanelLeftOpen size={19} aria-hidden /> : <PanelLeftClose size={19} aria-hidden />}<span className="name">Collapse</span>
+        {compact ? <PanelLeftOpen size={19} aria-hidden /> : <PanelLeftClose size={19} aria-hidden />}<span className="name">{compact ? "Expand side bar" : "Collapse"}</span>
       </button>
     </nav>
   );
