@@ -151,6 +151,15 @@ fn locks_when_idle() {
     app.update_preferences(never).unwrap();
     assert!(!app.tick(after(1_000_000)));
     assert!(app.lock(LockReason::Sleep), "sleep still locks");
+
+    app.unlock(PASSWORD).unwrap();
+    assert!(app.screen_off());
+    assert_eq!(app.status().notice, Some(Notice::Locked(LockReason::ScreenOff)));
+    assert!(!app.screen_off(), "it is locked already");
+
+    app.unlock(PASSWORD).unwrap();
+    app.update_preferences(yaksha_app::Preferences::default()).unwrap();
+    assert!(!app.screen_off(), "the time limit decides");
 }
 
 #[test]

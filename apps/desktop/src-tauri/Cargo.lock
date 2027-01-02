@@ -5115,11 +5115,13 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
+ "webkit2gtk",
  "yaksha-app",
  "yaksha-browser",
  "yaksha-crypto",
  "yaksha-screen",
  "zeroize",
+ "zeroizing-alloc",
 ]
 
 [[package]]
@@ -5141,6 +5143,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
  "windows-sys 0.101.0",
+ "x11rb",
  "zbus 6.12.0",
 ]
 
@@ -5334,6 +5337,12 @@ checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "zeroizing-alloc"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1b5564c80013ee0edbfc4e4d7d66d1a5a44b8adaffbf0103069f51ce0efc5031"
 
 [[package]]
 name = "zerotrie"

@@ -143,6 +143,12 @@ pub fn lock(handle: AppHandle) {
     crate::lock(&handle, LockReason::User);
 }
 
+/// The page asks for this once the vault is open, to forget the password that was typed in it.
+#[tauri::command(async)]
+pub fn start_page_again(window: WebviewWindow) {
+    crate::window::start_page_again(&window);
+}
+
 #[tauri::command(async)]
 pub fn quit(handle: AppHandle) {
     crate::quit(&handle);

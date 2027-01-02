@@ -13,6 +13,17 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ToastProvider } from "./ui";
 
+const page = document.documentElement;
+let settled = 0;
+window.addEventListener("resize", () => {
+  page.classList.add("resizing");
+  clearTimeout(settled);
+  settled = window.setTimeout(() => page.classList.remove("resizing"), 200);
+});
+// The guardian only blinks while somebody uses the window.
+window.addEventListener("blur", () => page.classList.add("away"));
+window.addEventListener("focus", () => page.classList.remove("away"));
+
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(

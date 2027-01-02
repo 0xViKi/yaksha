@@ -20,7 +20,7 @@ export function Bar(
   },
 ) {
   return (
-    <Panel as="header" className="bar" inside="bar-inside" data-tauri-drag-region>
+    <Panel as="header" className="bar" inside="bar-inside" data-tauri-drag-region="deep">
       <LockControl lock={lock} lockAfter={lockAfter} unsaved={unsaved} />
       <button type="button" className="ask" title="Ctrl+K" onClick={ask}>
         <Search size={19} aria-hidden /><span>Find or do anything</span><kbd aria-hidden>Ctrl K</kbd>

@@ -1,8 +1,8 @@
 // Starts the real app on its own screen, message bus and home folder, and drives it as a user would.
-// Linux only: it needs WebKitWebDriver, Xvfb, dbus-run-session, xclip and xdotool.
+// Linux only: it needs WebKitWebDriver, Xvfb, dbus-run-session, xclip, xdotool and openbox.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,6 +83,100 @@ export function steps(test) {
   });
 }
 
+/** The app on the same screen, used only from outside. */
+class User {
+  constructor(env, home) {
+    Object.assign(this, { env, home, app: spawn(BINARY, [], { env, stdio: "ignore" }) });
+  }
+
+  async xdotool(...args) {
+    return (await run("xdotool", args, { env: this.env })).stdout.trim();
+  }
+
+  async window() {
+    return (await this.xdotool("search", "--onlyvisible", "--name", "^Yaksha$").catch(() => "")).split("\n").at(-1);
+  }
+
+  async wait(what, condition, time = WAIT) {
+    const end = Date.now() + time;
+    while (!(await condition())) {
+      assert.ok(Date.now() < end, `waited too long for ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    // The page needs a moment to draw itself and to put the cursor into its field.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+  }
+
+  async size() {
+    const text = await this.xdotool("getwindowgeometry", "--shell", await this.window());
+    return ["WIDTH", "HEIGHT"].map((name) => Number(new RegExp(`${name}=(\\d+)`).exec(text)[1]));
+  }
+
+  async type(text) {
+    await this.xdotool("windowfocus", await this.window());
+    await this.xdotool("type", "--delay", "20", text);
+  }
+
+  key(name) {
+    return this.xdotool("key", name);
+  }
+
+  /** Where a text is in the memory of the app and of the web engine's processes: the process, and what is around it. */
+  async copies(text) {
+    const found = [];
+    for (const pid of (await readdir("/proc")).filter((name) => /^\d+$/.test(name))) {
+      const ours = await readFile(`/proc/${pid}/environ`, "utf8").catch(() => "");
+      const command = await readFile(`/proc/${pid}/comm`, "utf8").catch(() => "");
+      if (!ours.split("\0").includes(`HOME=${this.home}`) || !/^(yaksha|WebKit)/.test(command)) continue;
+      const memory = await open(`/proc/${pid}/mem`).catch(() => null);
+      if (!memory) continue;
+      const pages = await open(`/proc/${pid}/pagemap`);
+      for (const [, from, to] of (await readFile(`/proc/${pid}/maps`, "utf8")).matchAll(/^(\w+)-(\w+) rw/gm)) {
+        for await (const part of used(pages, parseInt(from, 16), parseInt(to, 16))) found.push(...(await around(memory, ...part, text)).map((near) => `${command.trim()}: ${near}`));
+      }
+      await pages.close();
+      await memory.close();
+    }
+    return found;
+  }
+}
+
+const PAGE = 4096;
+
+/** The parts that hold something. The web engine reserves far more than it uses, which takes too long to read. */
+async function* used(pages, from, to) {
+  const ENTRY = 8;
+  const block = Buffer.alloc(1 << 20);
+  let start = null;
+  for (let at = from; at < to;) {
+    const wanted = Math.min(block.length, ((to - at) / PAGE) * ENTRY);
+    const { bytesRead } = await pages.read(block, 0, wanted, (at / PAGE) * ENTRY);
+    if (!bytesRead) break;
+    for (let i = ENTRY - 1; i < bytesRead; i += ENTRY, at += PAGE) {
+      // The two highest bits say that a page is in memory or swapped out.
+      if (block[i] & 0xc0) start ??= at;
+      else if (start !== null) {
+        yield [start, at];
+        start = null;
+      }
+    }
+  }
+  if (start !== null) yield [start, to];
+}
+
+/** What is around a text in a part of a process's memory, in one or two bytes for each letter. */
+async function around(memory, from, to, text) {
+  const block = Buffer.alloc(to - from);
+  const { bytesRead } = await memory.read(block, 0, block.length, from).catch(() => ({ bytesRead: 0 }));
+  const found = [];
+  for (const wanted of [Buffer.from(text), Buffer.from(text, "utf16le")]) {
+    for (let i = block.indexOf(wanted); i >= 0 && i < bytesRead; i = block.indexOf(wanted, i + 1)) {
+      found.push(block.toString("latin1", Math.max(0, i - 80), i + wanted.length + 80).replace(/[^ -~]+/g, "·"));
+    }
+  }
+  return found;
+}
+
 class App {
   constructor(home, env, port) {
     Object.assign(this, { home, env, port });
@@ -104,6 +198,8 @@ class App {
   }
 
   async quit() {
+    this.user?.app.kill();
+    this.user = null;
     await this.driver?.quit().catch(() => {});
     this.driver = null;
     // While the old app still closes, a new one would only hand over to it and end.
@@ -302,6 +398,42 @@ class App {
     return run("dbus-send", [
       "--session", "--type=signal", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver.ActiveChanged", "boolean:true",
     ], { env: this.env });
+  }
+
+  /** Starts the app without the driver. `quit` comes first. */
+  async openAsUser() {
+    const { TAURI_AUTOMATION: _, TAURI_WEBVIEW_AUTOMATION: __, ...env } = this.env;
+    const user = new User(env, this.home);
+    this.user = user;
+    await user.wait("a window", () => user.window());
+    return user;
+  }
+
+  /** Starts a window manager, as every desktop has, and gives back what ends it. */
+  async manageWindows() {
+    const manager = spawn("openbox", ["--sm-disable"], { env: this.env, stdio: "ignore" });
+    await this.wait(async () => (await run("xdotool", ["get_num_desktops"], { env: this.env }).catch(() => null))?.stdout.trim(), 5000, "no window manager");
+    return () => manager.kill();
+  }
+
+  /** Holds the window at a point of the page and moves the mouse. Gives back how far the window went. */
+  async drag([x, y], [right, down]) {
+    const xdotool = async (...args) => (await run("xdotool", args, { env: this.env })).stdout.trim();
+    const id = (await xdotool("search", "--onlyvisible", "--name", "^Yaksha$")).split("\n").at(-1);
+    const place = async () => Object.fromEntries((await xdotool("getwindowgeometry", "--shell", id)).split("\n").map((line) => line.split("=")));
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 150));
+    const before = await place();
+    await xdotool("mousemove", "--window", id, String(Math.round(x)), String(Math.round(y)));
+    await xdotool("mousedown", "1");
+    await pause();
+    for (const part of [0.25, 0.5, 0.75, 1]) {
+      await xdotool("mousemove", String(Math.round(Number(before.X) + x + right * part)), String(Math.round(Number(before.Y) + y + down * part)));
+      await pause();
+    }
+    await xdotool("mouseup", "1");
+    await pause();
+    const after = await place();
+    return [after.X - before.X, after.Y - before.Y];
   }
 
   /** The size of the page, which is the size of the window. */

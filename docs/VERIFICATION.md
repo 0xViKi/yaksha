@@ -69,6 +69,8 @@ the real app on Linux, in `apps/desktop/e2e`.
 | [ ] | Someone who has not seen Yaksha creates, uses, locks and recovers a vault without help. Pass: no questions asked. | The steps, not the person: `journey.test.mjs` | | | |
 | [ ] | Put the computer to sleep with the vault open. Pass: locked when it wakes. Try it on each platform. | No. `linux.rs` covers the screen lock signal | | | |
 | [ ] | Lock the computer's screen. Pass: the vault is locked. Try it on each platform and Linux desktop you use. | `locking.test.mjs`, with one kind of signal | | | |
+| [ ] | In Settings, under Locking, choose "Until the screen sleeps or locks", and let the monitor turn off by itself. Pass: the vault stays open until then, and is locked when the monitor is back. Try it on each platform. | The rule: `session.rs`. The monitor: no | | | |
+| [ ] | Move the window by its top bar, resize it and change pages. Pass: it follows the mouse without jumping. | Moving: `look.test.mjs`. Smoothness: no | | | |
 | [ ] | Copy a password and wait. Pass: nothing to paste after 10 seconds, and nothing in the clipboard history. | Clearing: `journey.test.mjs`. History: no | | | |
 | [ ] | Add a USB drive as a place for backups, unplug it, and change some items. Pass: Backups says it is not connected, the changes are saved, and the drive catches up by itself when it returns. | With a folder: `backups.test.mjs` | | | |
 | [ ] | Pull the USB drive out while a snapshot is sent, several times. Pass: the vault locks and unlocks as always, and "Check all" finds the drive complete soon after it returns. | Without a drive: `backups.rs` | | | |
@@ -114,3 +116,7 @@ These do not replace V's own checks.
   started with a broken tray library. No desktop with a real tray was tried.
 - 1 January 2027, Linux x86-64, Openbox with the picom compositor: unlocking and locking recorded at 30
   pictures a second. The desktop shows around the box, and there was no flash while the window changed.
+- 2 January 2027, Linux x86-64 without a graphics chip, 60 items: resizing the window for 1.2 seconds drew 14
+  frames before and about 90 after the changes for speed. Ten changes of page took 6.4 and 1.1 seconds of processor time.
+- 2 January 2027, Linux x86-64: after unlocking, `memory.test.mjs` found no copy of the master password in the
+  app or the web engine. Before, two or more stayed.

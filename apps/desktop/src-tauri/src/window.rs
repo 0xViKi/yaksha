@@ -48,13 +48,37 @@ pub fn build(tauri: &App, preferences: &Preferences) -> tauri::Result<Shape> {
         .content_protected(preferences.block_screenshots)
         // Nothing of the page is written to disk. Such a window can't be driven by a program, which
         // the end-to-end tests need, so a debug build may turn it off.
-        .incognito(!(cfg!(debug_assertions) && env::var_os("TAURI_WEBVIEW_AUTOMATION").is_some()))
+        .incognito(!driven())
         .on_navigation(|url| {
             matches!(url.host_str(), Some("localhost" | "tauri.localhost"))
                 && (url.scheme() == "tauri" || url.port().is_none() || cfg!(debug_assertions))
         })
         .build()?;
     Ok(Shape { see_through: !framed, grown: Mutex::new(false) })
+}
+
+/// Whether an end-to-end test drives this window. Never in a release build.
+fn driven() -> bool {
+    cfg!(debug_assertions) && env::var_os("TAURI_WEBVIEW_AUTOMATION").is_some()
+}
+
+/// Starts the page again, empty. What was typed or shown in it is gone.
+///
+/// A page that only loads again leaves old text in the memory of the web engine. So on Linux its
+/// process ends, and the system wipes all it had. Elsewhere Tauri offers no way to do that.
+pub fn start_page_again(window: &WebviewWindow) {
+    // The program that drives a test takes an ended process for a crash, and gives up.
+    #[cfg(target_os = "linux")]
+    if !driven() {
+        let _ = window.with_webview(|webview| {
+            use webkit2gtk::WebViewExt;
+            let webview = webview.inner();
+            webview.terminate_web_process();
+            webview.reload();
+        });
+        return;
+    }
+    let _ = window.reload();
 }
 
 impl Shape {

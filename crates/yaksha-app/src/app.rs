@@ -65,6 +65,7 @@ page_types! {
         Idle,
         Sleep,
         ScreenLocked,
+        ScreenOff,
         Minimised,
         Closing,
     }
@@ -431,6 +432,12 @@ impl App {
         let limit = Duration::from_secs(self.settings.preferences.lock_after?.into());
         let limit = if self.pending_key().is_ok() { limit.max(KEY_TIME) } else { limit };
         Some(limit.saturating_sub(now.saturating_duration_since(self.last_input)))
+    }
+
+    /// The monitors went dark. Without a time limit, this is what locks. With one, the user chose
+    /// how long the vault stays open. Returns whether it locked.
+    pub fn screen_off(&mut self) -> bool {
+        self.settings.preferences.lock_after.is_none() && self.lock(LockReason::ScreenOff)
     }
 
     /// Locks if the time is up. Returns whether it did.

@@ -1,5 +1,18 @@
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFString, CFType};
-use objc2_core_graphics::CGSessionCopyCurrentDictionary;
+use objc2_core_graphics::{CGDisplayIsAsleep, CGMainDisplayID, CGSessionCopyCurrentDictionary};
+
+pub(crate) struct Monitors;
+
+impl Monitors {
+    pub(crate) fn new() -> Self {
+        Self
+    }
+
+    /// macOS puts all of them to sleep together.
+    pub(crate) fn are_off(&self) -> bool {
+        CGDisplayIsAsleep(CGMainDisplayID())
+    }
+}
 
 /// False if macOS does not say. Apple does not document this key, but it has been there for
 /// many versions.

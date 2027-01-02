@@ -35,6 +35,7 @@ type None = Record<never, never>;
 type Commands = {
   status: [None, Status];
   touch: [None, null];
+  start_page_again: [None, null];
   lock: [None, null];
   quit: [None, null];
   select_vault: [{ index: number }, null];

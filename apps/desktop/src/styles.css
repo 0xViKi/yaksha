@@ -14,7 +14,8 @@
   .opaque body, .solid body { background: radial-gradient(circle at 50% 30%, var(--panel), var(--bg) 70%); }
   body:has(.vault) { background: linear-gradient(color-mix(in srgb, var(--bg) 86%, transparent), color-mix(in srgb, var(--bg) 78%, transparent)), url("./assets/city-dark.webp") center bottom / cover no-repeat, var(--bg); }
   [data-theme="light"] body:has(.vault) { background-image: linear-gradient(color-mix(in srgb, var(--bg) 88%, transparent), color-mix(in srgb, var(--bg) 82%, transparent)), url("./assets/city-light.webp"); }
-  .solid body:has(.vault) { background: var(--bg); }
+  /* Scaling the picture again for every step of a resize is the slowest part of it. It is so faint that nobody misses it. */
+  .solid body:has(.vault), .resizing body:has(.vault) { background: var(--bg); }
   h1, h2, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; }
   h1, h2, .button, .copy-button, .rail button, legend, .visor strong { font-family: var(--font-head); font-weight: 600; }
   h1 { font-size: 1.5rem; line-height: 1.25; overflow-wrap: anywhere; }
@@ -59,21 +60,21 @@
     z-index: -2; background: var(--ground);
     clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
   }
-  /* Drawn once and only faded in, because redrawing a glow for each frame is slow in Linux's web engine. */
-  .panel > .glow { position: absolute; inset: 1px; z-index: -3; border-radius: 0 41px; pointer-events: none; opacity: 0; transition: opacity 0.25s; box-shadow: 0 0 2px var(--edge-hot), 0 0 16px color-mix(in srgb, var(--glow) 52%, transparent); }
+  /* Drawn once and only faded in, because redrawing a glow for each frame is slow in Linux's web engine. Hidden, or it is drawn even while nobody sees it. */
+  .panel > .glow { position: absolute; inset: 1px; z-index: -3; border-radius: 0 41px; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.25s, visibility 0.25s; box-shadow: 0 0 2px var(--edge-hot), 0 0 16px color-mix(in srgb, var(--glow) 52%, transparent); }
   .inside { min-width: 0; min-height: 0; height: 100%; }
   /* Ignite: the panel under the pointer lights up. */
   .panel:hover, .panel:has(:focus-visible) {
     --edge-now: var(--edge-hot); --cut: 24px; --shine: 12px;
     --ground: linear-gradient(225deg, var(--panel-hot), var(--panel) 34%, var(--panel-low) 70%, var(--panel-hot-low));
   }
-  .panel:hover > .glow, .panel:has(:focus-visible) > .glow { opacity: 1; }
+  .panel:hover > .glow, .panel:has(:focus-visible) > .glow { opacity: 1; visibility: visible; }
   /* Its neighbours step back, but never below readable contrast. */
   .dimming .set:has(> .panel:hover) > .panel:not(:hover) { opacity: var(--dim); --edge-now: var(--line); --shine: 0px; }
-  .dimming .set:has(> .panel:hover) > .panel:not(:hover) > .glow { opacity: 0; }
+  .dimming .set:has(> .panel:hover) > .panel:not(:hover) > .glow { opacity: 0; visibility: hidden; }
 
   [data-panels="neon"] .panel { --cut: 0px; --shine: 0px; --edge-now: color-mix(in srgb, var(--glow) 72%, var(--line)); }
-  [data-panels="neon"] .panel > .glow { border-radius: 0; opacity: 0.35; }
+  [data-panels="neon"] .panel > .glow { border-radius: 0; opacity: 0.35; visibility: visible; }
   [data-panels="neon"] .panel:hover, [data-panels="neon"] .panel:has(:focus-visible) { --edge-now: var(--edge-hot); }
   [data-panels="neon"] .panel:hover > .glow, [data-panels="neon"] .panel:has(:focus-visible) > .glow { opacity: 1; }
 
@@ -293,7 +294,7 @@
   .shaping #root { opacity: 0; transition: none; }
   .shaping:not(.opaque) body { background: none !important; }
   /* The last part of UNLOCK_TIME. */
-  .box.leaving { animation: leave 0.15s 0.4s forwards; }
+  .box.leaving { animation: leave 0.15s 0.25s forwards; }
   @keyframes leave { to { opacity: 0; } }
   .scene { height: 100%; display: grid; place-items: center; padding: 1.5rem; grid-template: minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; }
   .box { --cut: 22px; width: min(41rem, 100%); max-height: 100%; display: grid; grid-template-rows: minmax(0, 1fr); --ground: linear-gradient(color-mix(in srgb, var(--panel) 95%, transparent), color-mix(in srgb, var(--panel-low) 97%, transparent)); animation: pop 0.4s var(--ease); }
@@ -358,7 +359,10 @@
   .visor .cell { align-self: stretch; display: grid; place-items: center; margin: 1.5px 0 1.5px 1.5px; padding: 0 1.5rem 0 1rem; background: #07080d; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 12px 100%, 0 calc(100% - 12px)); }
   .visor svg { overflow: visible; }
   .visor .cell svg { width: 3.375rem; height: 1.25rem; }
-  .visor .eye { fill: var(--other); filter: drop-shadow(0 0 5px var(--other)); transform-box: fill-box; transform-origin: center; transition: transform 0.22s var(--ease); animation: blink 7s infinite; }
+  /* Light behind the eyes. A filter on them would be worked out again for every frame of a blink. */
+  .visor .cell { background: radial-gradient(1.125rem 0.875rem at 1.75rem 50%, color-mix(in srgb, var(--other) 42%, transparent), transparent), radial-gradient(1.125rem 0.875rem at 3.625rem 50%, color-mix(in srgb, var(--other) 42%, transparent), transparent), #07080d; }
+  .away .visor .eye { animation-play-state: paused; }
+  .visor .eye { fill: var(--other); transform-box: fill-box; transform-origin: center; transition: transform 0.22s var(--ease); animation: blink 7s infinite; }
   .visor .lids { fill: none; stroke: var(--fill); stroke-width: 10; stroke-linecap: round; opacity: 0; transition: opacity 0.14s 0.08s; }
   [data-drain] .visor .eye { transform: scaleY(0.45); }
   .visor:is(:hover, :focus-visible) .eye { transform: scaleY(0); }
