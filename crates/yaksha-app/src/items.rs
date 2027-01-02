@@ -426,7 +426,7 @@ impl App {
     }
 
     /// Changes folders, tags or favourites, and saves only if something is different.
-    fn organise(&mut self, edit: impl FnOnce(&mut Organiser)) -> Result<(), AppError> {
+    pub(crate) fn organise(&mut self, edit: impl FnOnce(&mut Organiser)) -> Result<(), AppError> {
         let old = self.open()?.vault.organiser();
         let mut new = old.clone();
         edit(&mut new);

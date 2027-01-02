@@ -20,6 +20,8 @@ const manifest = {
   description: "Fills logins from the Yaksha app on this computer. Unaudited: use made-up passwords only.",
   icons: Object.fromEntries(sizes.map((size) => [size, `icons/app-${size}.png`])),
   action: { default_title: "Yaksha", default_popup: "popup.html", default_icon: { 16: "icons/off-16.png", 32: "icons/off-32.png", 48: "icons/off-48.png" } },
+  // For the picture of a QR code. The browser asks for no more than for the script in every website.
+  host_permissions: ["<all_urls>"],
   permissions: ["alarms", "nativeMessaging", "storage"],
   content_scripts: [{ matches: ["http://*/*", "https://*/*"], js: ["page.js"], run_at: "document_idle" }],
   commands: { bar: { suggested_key: { default: "Alt+Shift+Y" }, description: "Move to Yaksha's bar on the page" } },

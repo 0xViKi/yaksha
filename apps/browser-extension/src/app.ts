@@ -27,8 +27,16 @@ export class App {
   #next = 1;
   #waiting = new Map<number, (answer: Reply | Refused) => void>();
 
-  /** `changed` hears of every change, `decided` whether the user allowed this browser. */
-  constructor(readonly changed: () => void, readonly decided: (allowed: boolean) => void) {}
+  constructor(readonly tell: {
+    /** Something is different. */
+    changed: () => void;
+    /** The user allowed this browser, or did not. */
+    decided: (allowed: boolean) => void;
+    /** Pages may have other logins now. */
+    moved: () => void;
+    /** The user made a login for this address. */
+    made: (url: string, login: string) => void;
+  }) {}
 
   /** Starts the bridge, unless it runs. */
   async connect() {
@@ -43,10 +51,10 @@ export class App {
       this.#port = null;
       this.reachable = false;
       this.#gone();
-      this.changed();
+      this.tell.changed();
     });
     this.look ??= (await chrome.storage.local.get<{ look?: Look }>("look")).look ?? null;
-    this.changed();
+    this.tell.changed();
   }
 
   ask(ask: Ask): Promise<Reply> {
@@ -92,12 +100,16 @@ export class App {
       }
       case "allowed":
         await chrome.storage.local.set({ key: message.key });
-        this.decided(true);
+        this.tell.decided(true);
         break;
+      case "made":
+        return this.tell.made(message.url, message.login);
+      case "changed":
+        return this.tell.moved();
       case "refused":
-        this.decided(false);
+        this.tell.decided(false);
     }
-    this.changed();
+    this.tell.changed();
   }
 
   #gone() {

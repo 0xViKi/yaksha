@@ -5,6 +5,7 @@ import type { PairingView } from "./PairingView";
 import type { Preferences } from "./Preferences";
 import type { Screen } from "./Screen";
 import type { VaultView } from "./VaultView";
+import type { WishView } from "./WishView";
 
 export type Status = { screen: Screen, vaults: Array<VaultView>, current: number, notice: Notice | null, 
 /**
@@ -18,4 +19,8 @@ history_limit: number | null, preferences: Preferences, backup: BackupStatus,
 /**
  * A browser waits to be allowed.
  */
-pairing: PairingView | null, };
+pairing: PairingView | null, 
+/**
+ * Something else that a browser asked for.
+ */
+wish: WishView | null, };

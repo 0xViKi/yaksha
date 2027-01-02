@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { start, steps } from "../../desktop/e2e/app.mjs";
 import { withExtension } from "./browser.mjs";
+import { QR } from "./qr.mjs";
 
 const PICTURES = process.env.PICTURES;
 const KEY = "JBSWY3DPEHPK3PXP";
@@ -39,6 +40,9 @@ const SITES = {
   "/failed": page(`<p>Wrong password.</p>${LOGIN}`),
   "/wrong": page(LOGIN.replace("/home", "/failed")),
   "/join": page('<form action="/login"><h1>Create an account</h1><input name="email" type="email"><input name="pass" type="password" autocomplete="new-password"><button>Join</button></form>'),
+  "/odd": page('<main style="padding:130px"><input name="search"><input name="one"><input name="two"></main>'),
+  "/signup": page('<form action="/login"><h1>Create an account</h1><input name="email" type="email"><input name="pass" type="password" autocomplete="new-password"><input name="again" type="password" autocomplete="new-password"><button>Join</button></form>'),
+  "/setup": page(`<main style="padding:130px;background:#fff"><h1>Set up two-factor codes</h1><p>Scan this with your authenticator app.</p>${QR}</main>`),
   // Pages that try to trick the user
   "/hidden": page('<form><h1>Sign in</h1><input name="user"><input name="pass" type="password" style="opacity:0"><button>Next</button></form>'),
   "/host-see-through": STEALS('const css=document.createElement("style");css.textContent="*{opacity:0!important;pointer-events:auto}";setInterval(()=>{document.querySelectorAll("[popover]").forEach((bar)=>{bar.style.setProperty("opacity","0","important");bar.animate({opacity:0},{fill:"forwards"})})},20)'),
@@ -164,7 +168,7 @@ test("signing in with Yaksha", { timeout: 240_000 }, async (t) => {
     const address = worker.url().replace("background.js", "popup.html");
     assert.match(address, /cgjiogipppbonampglbpaamgpllipfgd/);
     popup = await browser.newPage();
-    await popup.setViewportSize({ width: 300, height: 200 });
+    await popup.setViewportSize({ width: 320, height: 200 });
     await popup.goto(address);
     await popup.getByText("New browser").waitFor({ timeout: WAIT }).catch(async (cause) => {
       throw new Error(await popup.locator("body").innerText(), { cause });
@@ -367,6 +371,100 @@ test("signing in with Yaksha", { timeout: 240_000 }, async (t) => {
     await open("/host-see-through");
     await tab.sees("Staff desk");
     await tab.picture("bar-hostile");
+  });
+
+  /** Presses a button of the popup while the website is the tab in front. */
+  const inPopup = async (name) => {
+    // It closes itself after the click, as popups do.
+    const own = await browser.newPage();
+    await own.goto(popup.url());
+    const button = own.getByRole("button", { name });
+    await button.and(own.locator(":enabled")).waitFor();
+    await tab.page.bringToFront();
+    await button.evaluate((button) => void setTimeout(() => button.click()));
+  };
+
+  await step("the user points at the fields", async () => {
+    await open("/odd");
+    await tab.seesNothing();
+    await inPopup("Find fields again");
+    await tab.sees("No login fields here");
+    await tab.picture("bar-none");
+    await tab.click("act");
+    await tab.sees("Click the username field");
+    await tab.picture("bar-point");
+    await tab.page.locator("[name=one]").click();
+    await tab.sees("Click the password field");
+    await tab.page.locator("h1, main").first().click({ position: { x: 5, y: 5 } });
+    await tab.sees("Click the password field");
+    await tab.page.locator("[name=two]").click();
+    await tab.sees("Remembered");
+    await open("/odd");
+    await tab.sees("Staff desk");
+    await tab.click("act");
+    await tab.has({ search: "", one: "desk@library.test", two: "second secret" });
+    // Another page of the website doesn't have them, so there Yaksha looks itself.
+    await open("/login");
+    await tab.sees("Staff desk");
+    await open("/odd");
+    await tab.sees("Staff desk");
+    await inPopup("Find fields again");
+    await tab.sees("2 fields found");
+    await tab.click("extra");
+    for (const what of ["username", "password", "for the code"]) {
+      await tab.sees(what);
+      await tab.click("act");
+    }
+    await tab.sees("Forgotten");
+    await open("/odd");
+    await tab.seesNothing();
+  });
+
+  await step("a new login from the generator", async () => {
+    await open("/signup");
+    await tab.page.locator("[name=email]").fill("fresh@library.test");
+    await inPopup("Password generator");
+    await app.see("New login for library.test");
+    await app.picture("new-login");
+    await app.press("Save and fill");
+    await until(async () => (await tab.value("pass")).length > 10, () => "nothing was filled");
+    assert.equal(await tab.value("again"), await tab.value("pass"));
+    assert.equal(await tab.value("email"), "fresh@library.test");
+    await app.gone("New login for library.test");
+    assert.ok((await list()).includes("library.test, fresh@library.test"));
+  });
+
+  await step("a QR code adds codes to a login", async () => {
+    await open("/setup");
+    await tab.sees("Add its codes?");
+    await tab.picture("bar-key");
+    await tab.click("list");
+    await tab.click("mara@library.test");
+    await tab.sees("Codes added");
+    await open("/code");
+    await tab.sees("s left");
+    await tab.click("list");
+    await tab.sees("mara@library.test");
+    await tab.click("close");
+  });
+
+  await step("addresses that are nearly the same", async () => {
+    await save("Harbour Bank", "mara", "bank secret", { urls: ["https://example.com"] });
+    await open("/login", { host: "examp1e.com" });
+    await tab.sees("This is not example.com");
+    await tab.picture("bar-lookalike");
+    assert.equal(await tab.part("act"), undefined);
+    await open("/login", { host: "accounts.example.com" });
+    await tab.sees("Saved for example.com");
+    await tab.picture("bar-related");
+    await tab.click("act");
+    await app.see("Use this login here too?");
+    await app.picture("use-here");
+    assert.equal(await tab.value("pass"), "");
+    await app.press("Use here too");
+    await tab.sees("Fill");
+    await tab.click("act");
+    await tab.has({ user: "mara", pass: "bank secret" });
   });
 
   await step("the popup locks the vault, and the bar goes", async () => {
