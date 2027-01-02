@@ -103,6 +103,9 @@ type Commands = {
   set_browser: [{ id: string; on: boolean }, null];
   allow_browser: [{ code: string }, null];
   refuse_browser: [None, null];
+  make_login: [{ number: number; username: string; password: string }, null];
+  use_here: [{ number: number }, null];
+  dismiss_wish: [{ number: number }, null];
   remove_browser: [{ id: string }, null];
 };
 

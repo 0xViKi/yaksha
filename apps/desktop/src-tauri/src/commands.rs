@@ -223,6 +223,34 @@ pub fn refuse_browser(handle: AppHandle, yaksha: State<'_, Yaksha>) {
     browsers::tell(&handle);
 }
 
+/// Saves a login from the generator for a website, which the browser then fills.
+#[tauri::command(async)]
+pub fn make_login(
+    handle: AppHandle,
+    yaksha: State<'_, Yaksha>,
+    number: u32,
+    username: String,
+    password: Text,
+) -> Result<()> {
+    let done = yaksha.app().make_login(number, username, password);
+    browsers::saved(&handle);
+    done
+}
+
+/// Adds the address of a page to a login that belongs to a related one.
+#[tauri::command(async)]
+pub fn use_here(handle: AppHandle, yaksha: State<'_, Yaksha>, number: u32) -> Result<()> {
+    let done = yaksha.app().use_here(number);
+    browsers::saved(&handle);
+    done
+}
+
+#[tauri::command(async)]
+pub fn dismiss_wish(handle: AppHandle, yaksha: State<'_, Yaksha>, number: u32) {
+    yaksha.app().dismiss_wish(number);
+    browsers::tell(&handle);
+}
+
 #[tauri::command(async)]
 pub fn remove_browser(handle: AppHandle, yaksha: State<'_, Yaksha>, id: String) -> Result<()> {
     let done = yaksha.app().remove_browser(&id);

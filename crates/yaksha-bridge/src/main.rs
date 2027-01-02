@@ -15,7 +15,7 @@ use std::time::Duration;
 use serde_json::to_vec;
 use yaksha_browser::{
     Answer, Ask, Event, Refusal, Reply, Roots, Stream, Whereabouts, connect, parse_request,
-    read_frame, write_frame,
+    read_frame, read_question, write_frame,
 };
 
 /// Between two tries to reach the app.
@@ -63,7 +63,7 @@ fn listen_to_app(folder: &Path, app: &App) {
 /// Returns when the browser is done, which ends the program.
 fn listen_to_browser(folder: &Path, app: &App) {
     let mut browser = io::stdin().lock();
-    while let Ok(Some(message)) = read_frame(&mut browser) {
+    while let Ok(Some(message)) = read_question(&mut browser) {
         let running = app.lock().unwrap_or_else(PoisonError::into_inner).clone();
         if running.is_some_and(|app| write_frame(&mut &*app, &message).is_ok()) {
             continue;

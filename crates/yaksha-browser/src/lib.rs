@@ -8,14 +8,17 @@ mod channel;
 mod frame;
 mod hosts;
 mod message;
+mod near;
 mod site;
 
 pub use channel::{Listener, Stream, Whereabouts, connect, listen};
-pub use frame::{LIMIT, read_frame, write_frame};
+pub use frame::{LIMIT, PICTURE_LIMIT, read_frame, read_question, write_frame};
 pub use hosts::{Browser, Found, Hosts, Roots};
 pub use message::{
-    Answer, Ask, Event, Login, Look, Problem, Refusal, Reply, Request, State, parse_request,
+    Answer, Ask, Event, Kinship, Login, Look, Near, Places, Problem, Refusal, Reply, Request,
+    State, parse_request,
 };
+pub use near::{lookalike, related};
 pub use site::Site;
 
 /// The name under which browsers know the bridge.

@@ -4,6 +4,8 @@
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
+use crate::LIMIT;
+
 /// One question from the extension.
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(Debug))]
@@ -70,6 +72,34 @@ pub enum Ask {
         password: Zeroizing<String>,
         login: Option<String>,
     },
+    /// Keeps which fields of this website take a login, or forgets them.
+    Remember {
+        url: String,
+        places: Option<Places>,
+    },
+    /// Opens the app's generator, for a new login of this website if there is one.
+    Generate {
+        url: Option<String>,
+        username: String,
+    },
+    /// Uses a login of a related address here too. The user has to agree in the app.
+    UseHere {
+        url: String,
+        login: String,
+    },
+    /// Looks for the key for one-time codes in a picture of a QR code: one byte of brightness for
+    /// each point, row by row, in Base64.
+    ReadKey {
+        url: String,
+        width: usize,
+        #[cfg_attr(test, ts(type = "string"))]
+        points: Zeroizing<String>,
+    },
+    /// Adds the key that was read last to this login.
+    AddKey {
+        url: String,
+        login: String,
+    },
     Lock {},
     /// Brings the app to the front, or starts it. The master password is typed only there.
     Open {},
@@ -104,6 +134,10 @@ pub enum Reply {
     },
     Logins {
         logins: Vec<Login>,
+        /// Which fields the user chose here.
+        places: Option<Box<Places>>,
+        /// Logins of addresses that are nearly this one, if none fits.
+        near: Vec<Near>,
     },
     Login {
         username: String,
@@ -126,6 +160,8 @@ pub enum Reply {
     Changed {
         login: Login,
     },
+    /// The picture holds a key.
+    Key {},
     /// Seconds until the clipboard is cleared, or `None` for when the vault locks.
     Copied {
         clears_in: Option<u32>,
@@ -199,6 +235,10 @@ pub enum Event {
         #[cfg_attr(test, ts(type = "string"))]
         key: Zeroizing<String>,
     },
+    /// A login was made for this address, as `Generate` asked.
+    Made { url: String, login: String },
+    /// The logins for open pages may have changed.
+    Changed {},
     /// The user said no, or did not answer in time.
     Refused {},
 }
@@ -235,13 +275,56 @@ pub struct Look {
     pub solid_panels: bool,
 }
 
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "../../../apps/browser-extension/src/bindings/")
+)]
+/// How the extension finds fields again. The app only keeps it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Places {
+    pub username: Option<String>,
+    pub password: Option<String>,
+    pub code: Option<String>,
+}
+
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "../../../apps/browser-extension/src/bindings/")
+)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Near {
+    pub login: Login,
+    /// Where it was saved.
+    pub site: String,
+    pub kinship: Kinship,
+}
+
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "../../../apps/browser-extension/src/bindings/")
+)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kinship {
+    /// Both addresses belong to the same owner.
+    Related,
+    /// It only looks like the address of the login.
+    Lookalike,
+}
+
 /// Reads a question. A wrong one gets an answer if at least its number can be read.
 pub fn parse_request(message: &[u8]) -> Result<Request, Option<Answer>> {
     #[derive(Deserialize)]
     struct Numbered {
         id: u32,
     }
-    serde_json::from_slice(message).map_err(|_| {
+    let fits =
+        |request: &Request| message.len() <= LIMIT || matches!(request.ask, Ask::ReadKey { .. });
+    serde_json::from_slice(message).ok().filter(fits).ok_or_else(|| {
         let Numbered { id } = serde_json::from_slice(message).ok()?;
         // Without the reason, which could repeat a password.
         Some(Answer::error(id, Refusal::Invalid, "Yaksha doesn't understand this browser."))
@@ -277,6 +360,13 @@ mod tests {
             json!({"type": "check", "url": "u", "username": "", "password": "p", "login": null}),
             json!({"type": "save", "url": "u", "username": "", "password": "p", "login": "1"}),
             json!({"type": "copy_code", "url": "https://example.com", "login": "1"}),
+            json!({"type": "remember", "url": "u", "places": null}),
+            json!({"type": "remember", "url": "u",
+                "places": {"username": "a", "password": null, "code": null}}),
+            json!({"type": "generate", "url": null, "username": ""}),
+            json!({"type": "use_here", "url": "u", "login": "1"}),
+            json!({"type": "read_key", "url": "u", "width": 2, "points": "A".repeat(LIMIT)}),
+            json!({"type": "add_key", "url": "u", "login": "1"}),
             json!({"type": "lock"}),
             json!({"type": "open"}),
         ] {
@@ -291,6 +381,7 @@ mod tests {
             json!({"type": "Lock"}),
             json!({"type": "lock", "more": 1}),
             json!({"type": "logins"}),
+            json!({"type": "logins", "url": "a".repeat(LIMIT)}),
             json!({"type": "logins", "url": 5}),
             json!({"type": "logins", "url": null}),
             json!({"type": "logins", "url": "https://example.com", "all": true}),

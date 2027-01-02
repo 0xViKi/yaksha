@@ -46,6 +46,10 @@ impl Site {
         format!("{}://{}", if self.encrypted { "https" } else { "http" }, self.name())
     }
 
+    pub(crate) fn host(&self) -> &str {
+        &self.host
+    }
+
     pub fn is_encrypted(&self) -> bool {
         self.encrypted
     }

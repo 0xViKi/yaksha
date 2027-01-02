@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { start, steps } from "../../desktop/e2e/app.mjs";
+import { QR } from "./qr.mjs";
 
 const PICTURES = process.env.PICTURES;
 const UUID = "5b1f0d1c-6d2b-4b0e-9a57-0d6e0f6b6a11";
@@ -17,6 +18,7 @@ const PAGES = {
   "/login": LOGIN,
   "/home": "<!doctype html><title>Home</title><h1>Welcome</h1>",
   "/code": '<!doctype html><title>Code</title><form><label>Verification code <input name="code"></label></form>',
+  "/setup": `<!doctype html><title>Codes</title><body style="padding:130px"><h1>Two-factor codes</h1><p>Scan this with your authenticator app.</p>${QR}`,
 };
 const STRICT = "default-src 'none'; style-src 'none'";
 
@@ -116,6 +118,21 @@ test("signing in with Yaksha in Firefox", { timeout: 180_000 }, async (t) => {
     await picture("firefox-code");
     await pressFill();
     await until(`/^\\d{6}$/.test(${value("code")})`, "no code");
+  });
+
+  await step("a key in a QR code", async () => {
+    await go(`${address}/setup`);
+    await until('!!document.querySelector(":popover-open")', "no bar");
+    await picture("firefox-key");
+    await pressFill();
+    const key = () => app.invoke(`
+      const [{ id }] = (await call("browse", { query: { text: "", view: { kind: "all" } } })).rows;
+      return (await call("edit", { id })).fields.find(({ name }) => name === "one-time code").value;
+    `);
+    for (let tries = 0; !(await key()).includes("GEZDGNBVGY3TQOJQ"); tries++) {
+      assert.ok(tries < 50, "the key is not in the login");
+      await pause(100);
+    }
   });
 
   await step("another address gets nothing", async () => {

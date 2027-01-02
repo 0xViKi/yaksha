@@ -38,7 +38,7 @@ let kept: { mode: Mode; options: Options } = {
   },
 };
 
-export function Generator({ use }: { use?: (text: string) => void }) {
+export function Generator({ use, name = "Use this", busy }: { use?: (text: string) => void; name?: string; busy?: boolean }) {
   const [mode, setMode] = useState(kept.mode);
   const [options, setOptions] = useState(kept.options);
   const [ownWords, setOwnWords] = useState(() => kept.options.words.own.join(" "));
@@ -128,7 +128,7 @@ export function Generator({ use }: { use?: (text: string) => void }) {
         </>
       )}
       {use && (
-        <footer><Button kind="primary" disabled={!made} onClick={() => made && use(made.text)}>Use this</Button></footer>
+        <footer><Button kind="primary" disabled={!made} busy={busy} onClick={() => made && use(made.text)}>{name}</Button></footer>
       )}
     </div>
   );

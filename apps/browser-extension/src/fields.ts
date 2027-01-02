@@ -1,4 +1,5 @@
 // Finds where a login or a code goes. It only reads the page.
+import type { Places } from "./bindings/Places";
 
 /** The fields of one form. */
 export interface Found {
@@ -7,6 +8,8 @@ export interface Found {
   password?: HTMLInputElement;
   /** Takes a new password. */
   fresh?: HTMLInputElement;
+  /** Takes it a second time. */
+  again?: HTMLInputElement;
   /** One field, or one for each digit. */
   code: HTMLInputElement[];
 }
@@ -143,11 +146,12 @@ function read(group: Box, fields: HTMLInputElement[], path: string): Found | nul
   // Two without a word about them are a new password, typed twice. Three begin with the old one.
   const password = current ?? (secret.some(isNew) || secret.length === 2 ? undefined : secret[0]);
   const fresh = secret.find((field) => field !== password && (isNew(field) || secret.length > 1));
+  const again = fresh && secret.slice(secret.indexOf(fresh) + 1).find((field) => field !== password && (isNew(field) || !secret.some(isNew)));
   const first = password ?? fresh;
   if (first) {
     const before = text.filter((field) => field.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING || field.ownerDocument !== first.ownerDocument);
     const username = text.find((field) => tokens(field).includes("username")) ?? before.findLast((field) => tokens(field).includes("email") || USER.test(about(field))) ?? before.at(-1);
-    return { username, password, fresh, code };
+    return { username, password, fresh, again, code };
   }
   if (code.length) return { code };
   if (!text.length || text.length > 2) return null;
@@ -180,6 +184,56 @@ export function find(page: (Document | ShadowRoot)[], path = location.pathname):
   };
   const all = [...groups].map(([group, fields]) => read(group, fields, path)).filter((found) => found !== null);
   return all.sort((a, b) => rank(b) - rank(a))[0] ?? null;
+}
+
+/** Every field on the page that takes text, in order. */
+function inputs(page: (Document | ShadowRoot)[]) {
+  const all = page.flatMap((root) => [...root.querySelectorAll("input")]);
+  return all.filter((field) => field.type === "password" || TEXT.has(field.type));
+}
+
+export const visibleInputs = (page: (Document | ShadowRoot)[]) => inputs(page).filter(visible);
+
+/** How to find a field again on another day: what it is called, and its place among the others. */
+export function placeOf(page: (Document | ShadowRoot)[], field: HTMLInputElement): string {
+  return JSON.stringify([field.id.slice(0, 100), field.name.slice(0, 100), inputs(page).indexOf(field)]);
+}
+
+function at(all: HTMLInputElement[], place: string | null): HTMLInputElement | undefined {
+  if (!place) return undefined;
+  try {
+    const [id, name, index] = JSON.parse(place) as [string, string, number];
+    const found = all.find((field) => id && field.id.slice(0, 100) === id)
+      ?? all.find((field) => name && field.name.slice(0, 100) === name)
+      // The place alone counts only for a field that never had a name.
+      ?? (id || name ? undefined : all[index]);
+    return found && !found.disabled && visible(found) ? found : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The fields that the user chose, if this page has them. */
+export function chosen(page: (Document | ShadowRoot)[], places: Places): Found | null {
+  const all = inputs(page);
+  const [username, password, code] = [at(all, places.username), at(all, places.password), at(all, places.code)];
+  return username || password || code ? { username, password, code: code ? [code] : [] } : null;
+}
+
+const SETUP = /authenticat|authentifi|two.?(factor|step)|\b[2m]fa\b|\b(t?otp)\b|\bqr\b/i;
+
+/** Something square on a page that is about codes: perhaps a QR code with a key. */
+export function squares(page: (Document | ShadowRoot)[]): Element[] {
+  const all = page.filter((root) => root.nodeType === Node.DOCUMENT_NODE ? root === document : root.ownerDocument === document);
+  return all.flatMap((root) => [...root.querySelectorAll("img, canvas, svg")]).filter((picture) => {
+    const { width, height, left, top, right, bottom } = picture.getBoundingClientRect();
+    if (width < 80 || width > 700 || Math.abs(width - height) > width * 0.1) return false;
+    if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight || !picture.checkVisibility()) return false;
+    if (picture instanceof HTMLImageElement && !(picture.complete && picture.naturalWidth)) return false;
+    let words = `${picture.getAttribute("alt") ?? ""} ${picture.id} ${picture.getAttribute("class") ?? ""} `;
+    for (let part: Element | null = picture, i = 0; part && i < 6; part = around(part), i++) words += (part.textContent ?? "").slice(0, 3000);
+    return SETUP.test(words);
+  });
 }
 
 /** Whether this click or key sends the form that a field is in. */

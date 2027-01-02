@@ -4,4 +4,4 @@ import type { State } from "./State";
 /**
  * Sent without being asked.
  */
-export type Event = { "event": "app", running: boolean, } | { "event": "state" } & State | { "event": "allowed", key: string, } | { "event": "refused", };
+export type Event = { "event": "app", running: boolean, } | { "event": "state" } & State | { "event": "allowed", key: string, } | { "event": "made", url: string, login: string, } | { "event": "changed", } | { "event": "refused", };

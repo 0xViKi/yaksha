@@ -6,9 +6,11 @@ import { useCallback, useEffect, useState } from "react";
 import type { AllowedView } from "../bindings/AllowedView";
 import type { BrowsersView } from "../bindings/BrowsersView";
 import type { PairingView } from "../bindings/PairingView";
+import type { WishView } from "../bindings/WishView";
 import { ago, day, halves } from "../format";
 import { call } from "../ipc";
-import { Button, Check, Confirm, Dialog, Message, useAction } from "../ui";
+import { Button, Check, Confirm, Dialog, Message, TextField, useAction } from "../ui";
+import { Generator } from "./Generator";
 
 /** Loads now, and again whenever a browser did something. */
 function useNews(load: () => Promise<void>) {
@@ -129,6 +131,63 @@ function PairingDialog({ pairing, done }: { pairing: PairingView; done: () => Pr
             await done();
           }
         })}>It's the same, allow</Button>
+      </footer>
+    </Dialog>
+  );
+}
+
+/** What a browser asked for, and only the user can do. */
+export function Wishes() {
+  const [wish, setWish] = useState<WishView | null>(null);
+  const load = useCallback(async () => setWish((await call("status")).wish), []);
+  useNews(load);
+  if (!wish) return null;
+  const Shown = wish.kind === "new_login" ? NewLogin : UseHere;
+  return <Shown key={wish.number} wish={wish} done={load} />;
+}
+
+function NewLogin({ wish, done }: { wish: WishView; done: () => Promise<void> }) {
+  const [username, setUsername] = useState(wish.username);
+  const { run, busy, errorMessage } = useAction();
+  const close = () => void run(async () => {
+    await call("dismiss_wish", { number: wish.number });
+    await done();
+  });
+  if (!wish.site) return <Dialog title="Generator" onClose={close}><Generator /></Dialog>;
+  const save = (password: string) => void run(async () => {
+    await call("make_login", { number: wish.number, username, password });
+    await done();
+  });
+  return (
+    <Dialog title={`New login for ${wish.site}`} onClose={close}>
+      <TextField label="Username" value={username} onChange={(event) => setUsername(event.target.value)} />
+      {errorMessage}
+      <Generator use={save} name="Save and fill" busy={busy} />
+    </Dialog>
+  );
+}
+
+function UseHere({ wish, done }: { wish: WishView; done: () => Promise<void> }) {
+  const { run, busy, errorMessage } = useAction();
+  const close = () => void run(async () => {
+    await call("dismiss_wish", { number: wish.number });
+    await done();
+  });
+  return (
+    <Dialog title="Use this login here too?" onClose={close}>
+      <p><strong>{wish.title}</strong>{wish.username && `, ${wish.username},`} is saved for <strong>{wish.saved}</strong>. Your browser is at:</p>
+      <p className="address">{wish.site}</p>
+      <p className="muted">Both belong to the same website. If you agree, Yaksha adds this address to the login.</p>
+      {errorMessage}
+      <footer>
+        <Button disabled={busy} onClick={close}>Not here</Button>
+        <Button kind="primary" busy={busy} onClick={() => run(async () => {
+          try {
+            await call("use_here", { number: wish.number });
+          } finally {
+            await done();
+          }
+        })}>Use here too</Button>
       </footer>
     </Dialog>
   );

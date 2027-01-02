@@ -2,6 +2,8 @@
 // background checks what it says and never gives it the key.
 import type { Login } from "./bindings/Login";
 import type { Look } from "./bindings/Look";
+import type { Near } from "./bindings/Near";
+import type { Places } from "./bindings/Places";
 
 /** What can be filled on a page. */
 export interface Seen {
@@ -26,6 +28,10 @@ export interface PageView {
   look: Look | null;
   /** The likeliest first. */
   logins: Login[];
+  /** Logins of addresses that are nearly this one, if none fits. */
+  near: Near[];
+  /** Which fields the user chose here. */
+  places: Places | null;
   offer: Offer | null;
 }
 
@@ -41,9 +47,23 @@ export type PageAsk =
   | { type: "code"; login: string; fill: boolean }
   | { type: "copy"; login: string }
   | { type: "save" }
+  | { type: "remember"; places: Places | null }
+  | { type: "generate"; username: string }
+  | { type: "use_here"; login: string }
+  /** Looks for a key in this part of the window. */
+  | { type: "read_key"; part: Part; across: number }
+  | { type: "add_key"; login: string }
   | { type: "forget" }
   | { type: "open" }
   | { type: "fonts" };
+
+/** In the units of the page. */
+export interface Part {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 
 export type PageReply =
   | { type: "login"; username: string; password: string | null }
@@ -59,7 +79,11 @@ export type ToPage =
   /** Move to the bar. */
   | { type: "focus" }
   /** Look again, and show what is there. */
-  | { type: "scan" };
+  | { type: "scan" }
+  /** The user wants a new password here. */
+  | { type: "generate" }
+  /** They made one in the app. */
+  | { type: "made"; login: string };
 
 export interface PopupView {
   state: "missing" | "off" | "new" | "waiting" | "locked" | "open";
@@ -71,7 +95,7 @@ export interface PopupView {
   message: string | null;
 }
 
-export type FromPopup = { type: "lock" } | { type: "open" } | { type: "connect" } | { type: "scan"; tab: number };
+export type FromPopup = { type: "lock" } | { type: "open" } | { type: "connect" } | { type: "scan" | "generate"; tab: number };
 export type ToPopup = { type: "view"; view: PopupView } | { type: "scanned"; done: boolean };
 
 /** Seconds since 1970. */

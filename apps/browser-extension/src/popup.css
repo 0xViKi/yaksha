@@ -4,7 +4,7 @@
 @font-face { font-family: "JetBrains Mono"; font-weight: 500; src: url(secret.woff2); }
 *, ::before, ::after { box-sizing: border-box; margin: 0; }
 html { background: var(--panel); }
-body { width: 300px; color: var(--text); font: 400 14px/1.4 var(--font-ui); user-select: none; background: linear-gradient(180deg, #ffffff24, #ffffff08 38%, transparent 39%), linear-gradient(100deg, color-mix(in srgb, var(--fill) 34%, var(--panel)), color-mix(in srgb, var(--fill) 9%, var(--panel)) 62%); }
+body { width: 320px; color: var(--text); font: 400 14px/1.4 var(--font-ui); user-select: none; background: linear-gradient(180deg, #ffffff24, #ffffff08 38%, transparent 39%), linear-gradient(100deg, color-mix(in srgb, var(--fill) 34%, var(--panel)), color-mix(in srgb, var(--fill) 9%, var(--panel)) 62%); }
 [data-theme=light] body { background: linear-gradient(180deg, #fff, #ffffff60 38%, transparent 39%), linear-gradient(100deg, color-mix(in srgb, var(--fill) 24%, #fff), #fff 62%); }
 .solid body { background: var(--panel); }
 .grey { filter: grayscale(1); }
@@ -12,20 +12,21 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .row { display: flex; min-height: 56px; }
 .control { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
-.cell { align-self: stretch; display: grid; place-items: center; padding: 0 16px; }
+.cell { align-self: stretch; display: grid; place-items: center; padding: 0 12px 0 16px; }
 [data-theme=light] .cell { clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); padding-right: 24px; background: linear-gradient(180deg, #ffffff40, transparent 43%), color-mix(in srgb, var(--fill) 34%, #10142aeb); }
-.words { display: grid; gap: 3px; min-width: 0; }
+.words { flex: 1; display: grid; gap: 3px; min-width: 0; }
 .words b { font: 600 16px/1.1 var(--font-head); white-space: nowrap; }
-.words small { display: flex; gap: 6px; align-items: center; font: 500 13px/1.1 var(--font-secret); color: var(--muted); }
+.words small { min-width: 0; display: flex; gap: 6px; align-items: center; font: 500 13px/1.1 var(--font-secret); color: var(--muted); }
 .words small svg { width: 13px; height: 13px; flex: none; color: var(--accent); }
 .words small span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .control .hover, .control:is(:hover, :focus-visible) .rest { display: none; }
 .control:is(:hover, :focus-visible) .hover { display: block; }
 .control:not(.shut):is(:hover, :focus-visible) .iris { transform: scaleY(0); }
 .control:not(.shut):is(:hover, :focus-visible) .lids { opacity: 1; }
-.tool { position: relative; width: 50px; flex: none; display: grid; place-items: center; }
+.tool { position: relative; width: 46px; flex: none; display: grid; place-items: center; }
 .tool::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 10px; width: 1px; background: var(--line); rotate: 14deg; }
 .tool svg { width: 22px; height: 22px; color: var(--accent); transition: .2s; }
+.tool:last-child { margin-right: 2px; }
 .tool:hover:enabled svg { scale: 1.15; filter: drop-shadow(0 0 6px var(--glow)); }
 .tool:disabled { opacity: .42; cursor: default; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: -4px; border-radius: 8px; }
