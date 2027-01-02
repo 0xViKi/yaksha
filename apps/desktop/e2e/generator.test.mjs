@@ -7,7 +7,7 @@ import { By, Key, start, steps } from "./app.mjs";
 test("the generator", async (t) => {
   const app = await start(t);
   const step = steps(t);
-  const text = () => app.driver.executeScript("return document.querySelector('dialog output')?.textContent ?? ''");
+  const text = () => app.driver.executeScript("return document.querySelector('.gen-page output')?.textContent ?? ''");
   /** Waits for a result that fits, because each change makes a new one. */
   const makes = (fits, message) => app.wait(async () => {
     const made = await text();
@@ -17,7 +17,7 @@ test("the generator", async (t) => {
   const words = (made) => made.split("-");
 
   await app.createVault();
-  await app.press("Generate");
+  await app.press("Password generator");
   await makes((made) => made.length === 20, "no password");
 
   await step("the amount by buttons, arrows, typing and slider", async () => {
@@ -36,7 +36,7 @@ test("the generator", async (t) => {
     await app.fill("How many characters", "24");
     await makes((made) => made.length === 24, "typing does nothing");
     await app.see("From 8 to 128.");
-    await (await app.find(By.css("dialog input[type=range]"))).sendKeys(Key.ARROW_RIGHT);
+    await (await app.find(By.css(".gen-page input[type=range]"))).sendKeys(Key.ARROW_RIGHT);
     await makes((made) => made.length === 25, "the slider does nothing");
   });
 
@@ -87,15 +87,14 @@ test("the generator", async (t) => {
   });
 
   await step("the choices stay until the vault locks", async () => {
-    await app.press("Close");
-    await app.press("Generate");
+    await app.press("Dashboard");
+    await app.press("Password generator");
     await makes((made) => made.split(" ").length === 21, "the choices are gone");
-    await app.press("Close");
     await app.press("Lock now");
     await app.see("Vault locked");
     await app.unlock();
     await app.settled();
-    await app.press("Generate");
+    await app.press("Password generator");
     await makes((made) => made.length === 20 && !made.includes(" "), "the choices are still there");
   });
 });

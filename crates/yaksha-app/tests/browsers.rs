@@ -115,7 +115,7 @@ fn allowing_a_browser() {
     assert_eq!((to, also), (&browser, &browser));
     assert!(state.allowed && state.open);
     assert_eq!(state.vault.as_deref(), Some("Home"));
-    assert_eq!(state.look.as_ref().unwrap().accent, "violet");
+    assert_eq!(state.look.as_ref().unwrap().accent, "fusion");
     assert_eq!(key.len(), 64);
     assert_eq!(logins(&mut app, browser, PAGE).unwrap().len(), 1);
     assert_eq!(logins(&mut app, other, PAGE), Err(Refusal::NotAllowed));
@@ -308,9 +308,9 @@ fn changes_are_told_once() {
     let (mut app, _) = home.with_vault();
     let (browser, _) = allowed(&mut app);
     assert!(states(&mut app, browser).is_empty(), "nothing changed");
-    let other = Preferences { accent: yaksha_app::Accent::Cyan, ..app.preferences().clone() };
+    let other = Preferences { accent: yaksha_app::Accent::Arctic, ..app.preferences().clone() };
     app.update_preferences(other).unwrap();
-    assert_eq!(states(&mut app, browser).remove(0).look.unwrap().accent, "cyan");
+    assert_eq!(states(&mut app, browser).remove(0).look.unwrap().accent, "arctic");
     app.lock(LockReason::User);
     let state = states(&mut app, browser).remove(0);
     assert!(state.allowed && !state.open);

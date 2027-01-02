@@ -69,7 +69,7 @@ the real app on Linux, in `apps/desktop/e2e`.
 | [ ] | Someone who has not seen Yaksha creates, uses, locks and recovers a vault without help. Pass: no questions asked. | The steps, not the person: `journey.test.mjs` | | | |
 | [ ] | Put the computer to sleep with the vault open. Pass: locked when it wakes. Try it on each platform. | No. `linux.rs` covers the screen lock signal | | | |
 | [ ] | Lock the computer's screen. Pass: the vault is locked. Try it on each platform and Linux desktop you use. | `locking.test.mjs`, with one kind of signal | | | |
-| [ ] | In Settings, under Locking, choose "Until the screen sleeps or locks", and let the monitor turn off by itself. Pass: the vault stays open until then, and is locked when the monitor is back. Try it on each platform. | The rule: `session.rs`. The monitor: no | | | |
+| [ ] | In Settings, under Security, choose "Until the screen sleeps or locks", and let the monitor turn off by itself. Pass: the vault stays open until then, and is locked when the monitor is back. Try it on each platform. | The rule: `session.rs`. The monitor: no | | | |
 | [ ] | Move the window by its top bar, resize it and change pages. Pass: it follows the mouse without jumping. | Moving: `look.test.mjs`. Smoothness: no | | | |
 | [ ] | Copy a password and wait. Pass: nothing to paste after 10 seconds, and nothing in the clipboard history. | Clearing: `journey.test.mjs`. History: no | | | |
 | [ ] | Add a USB drive as a place for backups, unplug it, and change some items. Pass: Backups says it is not connected, the changes are saved, and the drive catches up by itself when it returns. | With a folder: `backups.test.mjs` | | | |

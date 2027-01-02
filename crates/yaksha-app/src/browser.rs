@@ -21,7 +21,7 @@ use zeroize::Zeroizing;
 use crate::app::{App, CopyText, Screen};
 use crate::items::parse_id;
 use crate::one_time::key_of;
-use crate::settings::hex;
+use crate::settings::{Theme, hex};
 use crate::view::DraftField;
 use crate::wishes::{ReadKey, Wish, new_login, places_of};
 use crate::{AppError, page_types};
@@ -614,9 +614,13 @@ impl App {
             vault: self.settings.current().map(|vault| vault.name.clone()),
             locks_at: left.map(|left| now + left.as_secs() as i64),
             look: Some(Look {
-                theme: id_of(&preferences.theme),
+                // Browsers don't know the schedule, so they follow the computer.
+                theme: match preferences.theme {
+                    Theme::Scheduled => id_of(&Theme::System),
+                    theme => id_of(&theme),
+                },
                 accent: id_of(&preferences.accent),
-                logo: id_of(&preferences.logo),
+                logo: "outline".into(),
                 less_motion: preferences.less_motion,
                 solid_panels: preferences.solid_panels,
             }),

@@ -73,7 +73,7 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
 
   await step("the password is hidden, shown, copied and cleared", async () => {
     await app.press("Show password");
-    const shown = await (await app.find(By.css(".shown-secret"))).getText();
+    const shown = await (await app.find(By.css(".shown-secret"))).getAttribute("textContent");
     assert.equal(shown.length, 20);
     await app.press("Show password in large type");
     await app.find(By.css(".large-type b"));
@@ -116,13 +116,11 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
   });
 
   await step("folders, favourites and search find it", async () => {
-    await app.press("Folders");
     await app.press("New folder");
     await app.fill("Name", "Town");
     await app.press("Create");
     await app.see("Town");
     await app.accessible("8-folders");
-    await app.press("Close folders");
     await app.press("Edit");
     await app.choose("Folder", "Town");
     await app.press("Save");
@@ -137,7 +135,7 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
   });
 
   await step("Trash gives it back, and deleting forever asks for the password", async () => {
-    await app.press("New");
+    await app.press("New item");
     await app.fill("Name", "Old note");
     await app.press("Save");
     await app.press("Move to Trash");
@@ -162,9 +160,9 @@ test("a family member creates, uses, locks and recovers a vault", async (t) => {
   });
 
   await step("a backup is made and proves that it works", async () => {
-    await app.press("Settings");
-    for (const [i, name] of ["Look", "Locking", "Copying and privacy", "Vault file", "Password and recovery", "Older versions", "Keys", "About"].entries()) {
-      await app.press(name);
+    const sections = ["General", "Appearance", "Security", "Authentication", "Vault", "Search and shortcuts", "Browsers", "Sync", "Privacy", "Advanced", "About"];
+    for (const [i, name] of sections.entries()) {
+      await app.settings(name);
       await app.accessible(`10-settings-${i}`);
     }
     await app.press("Backups");

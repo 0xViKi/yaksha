@@ -248,7 +248,7 @@ class App {
 
   /** Presses a button by the name a screen reader gives it. In an open dialog, only there. */
   async press(name) {
-    const button = `button[normalize-space(.)=${quote(name)} or @aria-label=${quote(name)} or starts-with(@aria-label, ${quote(`${name} (`)})]`;
+    const button = `button[normalize-space(.)=${quote(name)} or span[@class="name"][normalize-space(.)=${quote(name)}] or @aria-label=${quote(name)} or starts-with(@aria-label, ${quote(`${name} (`)})]`;
     const locator = By.xpath(`//dialog[@open]//${button} | //body[not(.//dialog[@open])]//${button}`);
     await this.wait(async () => {
       for (const element of await this.driver.findElements(locator)) {
@@ -306,13 +306,20 @@ class App {
   }
 
   async choose(label, option) {
-    const select = await this.input(label);
-    await select.findElement(By.xpath(`option[normalize-space(.)=${quote(option)}]`)).click();
+    await (await this.input(label)).click();
+    await (await this.find(By.xpath(`//*[@role='listbox']//*[@role='option'][normalize-space(.)=${quote(option)}]`))).click();
+  }
+
+  /** Opens the settings at one of their sections. */
+  async settings(section) {
+    await this.press("Settings");
+    await (await this.find(By.xpath(`//nav[@aria-label='Settings']//button[normalize-space(.)=${quote(section)}]`))).click();
+    await this.find(By.xpath(`//main//h1[normalize-space(.)=${quote(section)}]`));
   }
 
   /** Chooses one of a few that are all in view. */
   async pick(label, option) {
-    await (await this.find(By.xpath(`//fieldset[legend[normalize-space(.)=${quote(label)}]]//label[normalize-space(.)=${quote(option)}]//input`))).click();
+    await (await this.find(By.xpath(`//fieldset[legend[normalize-space(.)=${quote(label)}]]//label[normalize-space(.)=${quote(option)}]`))).click();
   }
 
   keys(...keys) {
@@ -447,7 +454,7 @@ class App {
     await this.wait(async () => (await this.size())[0] === width, 5000, `the window did not become ${width} wide`);
   }
 
-  /** Changes settings without the screens, to prepare a test. The vault has to open again to show a layout. */
+  /** Changes settings without the screens, to prepare a test. The vault has to open again to show some of them. */
   async prefer(change) {
     await this.invoke(`
       const { preferences } = await call("status");

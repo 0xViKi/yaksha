@@ -4,21 +4,21 @@ import { CloseButton, useWindowSize } from "../frame";
 import { Mark, Wordmark } from "../Mark";
 import { Panel } from "../ui";
 
-/** The space around the box for its glow, on all sides together. In rem, like the widths. */
+/** The space around the box for its shadow, on all sides together. In rem, like the widths. */
 const AROUND = 3;
-const WIDTH = { small: 27, wide: 41 };
+const WIDTH = { small: 24, wide: 41 };
+/** The lines above and below, in pixels. */
+const EDGE = 2;
 
 /** One glass box on the user's desktop. Used whenever the vault is not open. */
 export function Scene(
-  { title, icon, guardian, opening, failed, ring, steps, children }: {
+  { title, icon, guardian, opening, failed, steps, children }: {
     title: string;
     icon?: ReactNode;
     /** The large guardian over a narrow box, for the lock screen. */
     guardian?: boolean;
     opening?: boolean;
     failed?: boolean;
-    /** A ring of light runs out, because the vault just opened or locked. */
-    ring?: boolean;
     steps?: ReactNode;
     children: ReactNode;
   },
@@ -32,7 +32,7 @@ export function Scene(
     if (!element) return;
     const measure = () => {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      setSize([Math.ceil((width + AROUND) * rem), Math.ceil(element.offsetHeight + AROUND * rem)]);
+      setSize([Math.ceil((width + AROUND) * rem), Math.ceil(element.offsetHeight + AROUND * rem) + EDGE]);
     };
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -45,7 +45,6 @@ export function Scene(
     setHiding([...content.current?.querySelectorAll<HTMLInputElement>("input[type=password]") ?? []].some((input) => input.value)));
   return (
     <div className="scene">
-      {ring && <i key={String(opening)} className="ring" aria-hidden />}
       <Panel as="main" className={`box ${guardian ? "narrow" : ""} ${failed ? "failed" : ""} ${opening ? "leaving" : ""}`}>
         <div ref={content} className={`box-content ${hiding && !opening ? "hiding" : ""}`} onInput={watch} onClick={watch}>
           <div className="box-bar" data-tauri-drag-region="deep">{!guardian && <><Mark size={44} /><Wordmark /></>}<span /><CloseButton /></div>

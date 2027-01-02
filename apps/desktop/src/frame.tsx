@@ -1,7 +1,7 @@
 // The window around the page: its size, its own buttons, and whether the desktop shows through.
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Square, X } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useLayoutEffect, useSyncExternalStore } from "react";
 
 import type { Preferences } from "./bindings/Preferences";
 import { call } from "./ipc";
@@ -16,15 +16,14 @@ export function Frame({ preferences, children }: { preferences: Preferences | un
   return <Framed value={solid || !!preferences?.normal_window || !!preferences?.solid_panels}>{children}</Framed>;
 }
 
-function useMedia(query: string): boolean {
-  const [matches, setMatches] = useState(() => matchMedia(query).matches);
-  useEffect(() => {
+/** Also right when the window changes its size while the page is being drawn, as it does after unlocking. */
+export function useMedia(query: string): boolean {
+  const subscribe = useCallback((update: () => void) => {
     const media = matchMedia(query);
-    const update = () => setMatches(media.matches);
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, [query]);
-  return matches;
+  return useSyncExternalStore(subscribe, () => matchMedia(query).matches);
 }
 
 /** What the window was last fitted to. */

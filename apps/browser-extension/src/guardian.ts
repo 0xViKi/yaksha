@@ -21,7 +21,7 @@ const SMALL = {
 };
 const INK = "#07080d";
 
-export const DEFAULT_LOOK: Look = { theme: "system", accent: "violet", logo: "outline", less_motion: false, solid_panels: false };
+export const DEFAULT_LOOK: Look = { theme: "system", accent: "fusion", logo: "outline", less_motion: false, solid_panels: false };
 
 /** Sets the app's look on the element around everything that is drawn. */
 export function dress(element: HTMLElement, look: Look | null) {

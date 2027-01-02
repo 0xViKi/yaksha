@@ -89,8 +89,8 @@ test("everything works with the keyboard alone", async (t) => {
 
   await step("a dialog takes the focus, and Escape gives it back", async () => {
     const before = await focused(app);
-    await app.shortcut("g");
-    await app.find(By.css("dialog[open] output:not(:empty)"));
+    await app.shortcut("k");
+    await app.find(By.css("dialog[open] input"));
     for (let i = 0; i < 15; i++) {
       await app.keys(Key.TAB);
       const outside = await app.driver.executeScript(
@@ -104,8 +104,7 @@ test("everything works with the keyboard alone", async (t) => {
   });
 
   await step("light theme, large text, solid panels and narrow windows", async () => {
-    await app.shortcut(",");
-    await app.press("Look");
+    await app.settings("Appearance");
     await app.pick("Theme", "Light");
     await app.wait(async () => (await app.driver.executeScript("return document.documentElement.dataset.theme")) === "light", 5000);
     await app.accessible("20-settings-light");
@@ -118,11 +117,10 @@ test("everything works with the keyboard alone", async (t) => {
     await app.accessible("22-editor-light");
     await app.press("Cancel");
 
-    await app.shortcut(",");
-    await app.press("Look");
+    await app.settings("Appearance");
     await app.pick("Theme", "Dark");
     await app.choose("Text size", "150%");
-    await (await app.input("Solid panels")).click();
+    await (await app.input("Solid surfaces")).click();
     await app.press("All items");
     await (await app.item("Cinema")).click();
     for (const width of [1440, 900, 600]) {
@@ -132,8 +130,6 @@ test("everything works with the keyboard alone", async (t) => {
       const wide = await app.driver.executeScript("return document.documentElement.scrollWidth - innerWidth");
       assert.ok(wide <= 0, `content is ${wide} px wider than a ${width} px window`);
     }
-    await app.press("Folders");
-    await app.find(By.css(".places"));
-    await app.accessible("24-folders");
+    await app.find(By.css(".sidebar.compact"));
   });
 });

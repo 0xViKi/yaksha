@@ -135,7 +135,7 @@ export function Generator({ use, name = "Use this", busy }: { use?: (text: strin
 }
 
 /** Digits and symbols in their own colours, so that l and 1 are easier to tell apart. */
-function Coloured({ text, plain }: { text: string; plain: boolean }) {
+export function Coloured({ text, plain }: { text: string; plain: boolean }) {
   if (plain) return text;
   const parts: { kind: string; text: string }[] = [];
   for (const character of text) {

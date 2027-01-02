@@ -1,5 +1,5 @@
 // Controls shared by every screen.
-import { Eye, EyeOff, LoaderCircle, type LucideIcon, TriangleAlert, X } from "lucide-react";
+import { Check as Tick, ChevronDown, Eye, EyeOff, LoaderCircle, type LucideIcon, TriangleAlert, X } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -17,6 +18,7 @@ import {
 import type { AppError } from "./bindings/AppError";
 import type { Strength } from "./bindings/Strength";
 import { asError, call } from "./ipc";
+import { Plate } from "./motion";
 
 type ButtonProps = ComponentProps<"button"> & {
   kind?: "primary" | "plain" | "danger" | "link";
@@ -44,7 +46,6 @@ type PanelProps = Omit<ComponentProps<"section">, "ref"> & {
 export function Panel({ as: Tag = "section", inside, className = "", children, ...rest }: PanelProps) {
   return (
     <Tag {...(rest as object)} className={`panel ${className}`}>
-      <i className="glow" aria-hidden />
       <div className={`inside ${inside ?? ""}`}>{children}</div>
     </Tag>
   );
@@ -65,10 +66,11 @@ export function Segments<T extends string>(
   return (
     <fieldset className="segments" aria-describedby={hint ? `${id}-hint` : undefined}>
       <legend className={hideLabel ? "only-heard" : undefined}>{label}</legend>
-      <div>
+      <div style={{ "--n": options.length, "--at": options.findIndex(([option]) => option === value) } as React.CSSProperties}>
         {options.map(([option, name]) => (
           <label key={option}>
             <input type="radio" name={id} checked={option === value} onChange={() => onChange(option)} />
+            {option === value && <Plate group={id} />}
             <span>{name}</span>
           </label>
         ))}
@@ -141,18 +143,124 @@ export function Select<T extends string | number>(
     onChange: (value: T) => void;
   },
 ) {
+  const field = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const now = options.findIndex(([option]) => option === value);
   return (
     <Field label={label} hint={hint}>
       {(id, hintId) => (
-        <select id={id} aria-describedby={hintId} className="input" value={value}
-          onChange={(event) => {
-            const option = options[event.target.selectedIndex];
-            if (option) onChange(option[0]);
-          }}>
-          {options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-        </select>
+        <>
+          <button ref={field} type="button" id={id} role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-describedby={hintId}
+            className="input drop-field" onClick={() => setOpen(!open)}
+            onKeyDown={(event) => {
+              if (!open && /^Arrow(Up|Down)$/.test(event.key)) {
+                event.preventDefault();
+                setOpen(true);
+              }
+            }}>
+            <span>{options[now]?.[1]}</span><ChevronDown size={18} aria-hidden />
+          </button>
+          {open && (
+            <Drop at={field} names={options.map(([, name]) => ({ name }))} chosen={now} onClose={() => setOpen(false)}
+              onChoose={(i) => onChange(options[i]![0])} />
+          )}
+        </>
       )}
     </Field>
+  );
+}
+
+export type Choice = { name: string; icon?: LucideIcon; keys?: string; danger?: boolean; line?: boolean };
+
+/** A list that unfolds from a field, or from a point for the right button. Above every dialog, and never cut off. */
+export function Drop(
+  { at, names, chosen, onChoose, onClose }: {
+    at: React.RefObject<HTMLElement | null> | { x: number; y: number };
+    names: Choice[];
+    /** Left out for a menu of actions. */
+    chosen?: number;
+    onChoose: (i: number) => void;
+    onClose: () => void;
+  },
+) {
+  const box = useRef<HTMLDivElement>(null);
+  const [here, setHere] = useState(Math.max(0, chosen ?? 0));
+  const typed = useRef({ text: "", when: 0 });
+  const menu = chosen === undefined;
+  const closing = useRef(onClose);
+  closing.current = onClose;
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const before = document.activeElement;
+    element.showPopover();
+    const place = () => {
+      const field = "current" in at ? at.current?.getBoundingClientRect() : null;
+      const anchor = field ?? { left: (at as { x: number }).x, top: (at as { y: number }).y, bottom: (at as { y: number }).y, width: 0 };
+      if (field) element.style.width = `${Math.max(field.width, 160)}px`;
+      const { offsetHeight: height, offsetWidth: width } = element;
+      const above = anchor.bottom + height + 8 > innerHeight && anchor.top > innerHeight - anchor.bottom;
+      element.dataset.above = String(above);
+      element.style.left = `${Math.max(8, Math.min(anchor.left, innerWidth - width - 8))}px`;
+      element.style.top = `${Math.max(8, above ? anchor.top - height - 4 : anchor.bottom + 4)}px`;
+    };
+    place();
+    element.querySelector("[data-here=true]")?.scrollIntoView({ block: "center" });
+    element.focus({ preventScroll: true });
+    const away = (event: Event) => {
+      const target = event.target as Node;
+      if (!element.contains(target) && !("current" in at && at.current?.contains(target))) closing.current();
+    };
+    document.addEventListener("pointerdown", away, true);
+    window.addEventListener("resize", place);
+    // A list that was still gliding when the menu opened must not close it.
+    const scrolls = setTimeout(() => document.addEventListener("scroll", away, true), 200);
+    return () => {
+      clearTimeout(scrolls);
+      document.removeEventListener("pointerdown", away, true);
+      window.removeEventListener("resize", place);
+      document.removeEventListener("scroll", away, true);
+      if (before instanceof HTMLElement) before.focus({ preventScroll: true });
+    };
+  }, [at]);
+  const go = (i: number) => {
+    setHere(i);
+    requestAnimationFrame(() => box.current?.querySelector("[data-here=true]")?.scrollIntoView({ block: "nearest" }));
+  };
+  const choose = (i: number) => {
+    onClose();
+    onChoose(i);
+  };
+  return (
+    <div ref={box} popover="manual" className={`drop ${menu ? "menu" : ""}`} tabIndex={-1} role={menu ? "menu" : "listbox"}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        const last = names.length - 1;
+        const moves: Record<string, number> = { ArrowDown: here === last ? 0 : here + 1, ArrowUp: here ? here - 1 : last, Home: 0, End: last };
+        const to = moves[event.key];
+        if (to !== undefined) go(to);
+        else if (event.key === "Enter" || event.key === " ") choose(here);
+        else if (event.key === "Escape" || event.key === "Tab") onClose();
+        else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
+          const now = performance.now();
+          typed.current = { text: (now - typed.current.when < 700 ? typed.current.text : "") + event.key.toLowerCase(), when: now };
+          const found = names.findIndex(({ name }) => name.toLowerCase().startsWith(typed.current.text));
+          if (found >= 0) go(found);
+        } else return;
+        event.preventDefault();
+      }}>
+      <div className="drop-list">
+        {names.map(({ name, icon: Icon, keys, danger, line }, i) => (
+          <div key={name} role={menu ? "menuitem" : "option"} aria-selected={menu ? undefined : i === chosen} data-here={i === here}
+            className={`${danger ? "danger" : ""} ${line ? "line" : ""}`} onPointerMove={() => i !== here && setHere(i)} onClick={() => choose(i)}>
+            {Icon && <Icon size={18} aria-hidden />}
+            <span>{name}</span>
+            {keys && <kbd>{keys}</kbd>}
+            {i === chosen && <Tick size={18} aria-hidden />}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -162,7 +270,7 @@ export function Check(
   const id = useId();
   return (
     <div className="check">
-      <input id={id} type="checkbox" checked={checked} aria-describedby={hint ? `${id}-hint` : undefined}
+      <input id={id} type="checkbox" className="switch" checked={checked} aria-describedby={hint ? `${id}-hint` : undefined}
         onChange={(event) => onChange(event.target.checked)} />
       <div>
         <label htmlFor={id}>{label}</label>
@@ -346,10 +454,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext value={value}>
       {children}
-      <div className="toasts" role="status">{toast && <div key={toast.key} className="toast">{toast.text}</div>}</div>
+      <div className="toasts" role="status">{toast && <div key={toast.key} className="toast"><Tick size={18} aria-hidden />{toast.text}</div>}</div>
     </ToastContext>
   );
 }
+
+/** What was copied last, while the clipboard still holds it. */
+export const useBurning = () => useContext(ToastContext).burn?.what;
 
 /** Shows how long the clipboard still holds what was copied here, or anything if `what` is left out. */
 export function Fuse({ what }: { what?: string }) {
