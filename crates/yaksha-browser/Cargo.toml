@@ -9,9 +9,12 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+idna.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+psl.workspace = true
 tempfile.workspace = true
+unicode-security.workspace = true
 url.workspace = true
 zeroize.workspace = true
 

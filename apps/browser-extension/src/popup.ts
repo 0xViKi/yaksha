@@ -10,6 +10,7 @@ const BEATS = {
 const ICONS = {
   locked: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
   open: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 6.8-1.200",
+  dice: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8.5 8.5v.01M15.5 8.5v.01M12 12v.01M8.5 15.5v.01M15.5 15.5v.01",
   scan: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16",
 };
 /** What the lock control says, and what it does. */
@@ -51,7 +52,7 @@ function below({ state }: PopupView): string {
     case "new": return "Connect it first";
     case "waiting": return "Waiting for you";
     case "locked": return vault;
-    case "open": return view?.locks_at ? `${vault} ${timeLeft()}` : vault;
+    case "open": return view?.locks_at ? `${timeLeft()} ${vault}` : vault;
   }
 }
 
@@ -81,18 +82,22 @@ function draw() {
         make("b", { class: "rest" }, words.name), make("b", { class: "hover" }, words.hover),
         make("small", {}, ...state === "open" || state === "locked" ? [picture(ICONS[state])] : [], make("span", { class: "below" }))));
     control.onclick = () => words.ask && send({ type: words.ask } as FromPopup);
-    const scan = make("button", { class: "tool", title: "Find fields", "aria-label": "Find fields again" }, picture(ICONS.scan)) as HTMLButtonElement;
-    scan.disabled = state !== "open";
-    scan.onclick = async () => {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (tab?.id !== undefined) send({ type: "scan", tab: tab.id });
+    const tool = (type: "scan" | "generate", name: string, label: string, icon: string) => {
+      const button = make("button", { class: "tool", title: name, "aria-label": label }, picture(icon)) as HTMLButtonElement;
+      button.disabled = state !== "open";
+      button.onclick = async () => {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (tab?.id !== undefined) send({ type, tab: tab.id });
+      };
+      return button;
     };
+    const tools = [tool("scan", "Find fields", "Find fields again", ICONS.scan), tool("generate", "Generator", "Password generator", ICONS.dice)];
     const beat = make("div", { class: `beat ${mood === "locked" ? "calm" : ""}`, "aria-hidden": "true" },
       picture(BEATS[mood], "0 0 120 34", { class: "line", preserveAspectRatio: "none" }),
       ...mood === "off" ? [] : [picture(BEATS[mood], "0 0 120 34", { class: "pulse", preserveAspectRatio: "none" })]);
     const lines = explanation(view);
     strip.className = grey ? "grey" : "";
-    strip.replaceChildren(make("div", { class: "row" }, control, scan), beat, ...lines.length ? [make("div", { class: "more" }, ...lines)] : []);
+    strip.replaceChildren(make("div", { class: "row" }, control, ...tools), beat, ...lines.length ? [make("div", { class: "more" }, ...lines)] : []);
   }
   strip.querySelector(".below")!.textContent = below(view);
 }

@@ -20,6 +20,7 @@ mod send;
 mod settings;
 mod throttle;
 mod view;
+mod wishes;
 
 pub use app::{App, Closing, CopyText, Dirs, LockReason, Notice, Screen, Status, VaultView};
 pub use backup::{
@@ -43,6 +44,7 @@ pub use view::{
     Browse, Counts, Draft, DraftField, FieldView, FolderView, Health, ItemView, Query, Row, Saved,
     TagView, VersionView, View, What,
 };
+pub use wishes::{WishKind, WishView};
 
 /// Derives the TypeScript type when tests run.
 macro_rules! page_types {

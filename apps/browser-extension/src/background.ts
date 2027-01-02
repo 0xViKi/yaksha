@@ -1,7 +1,10 @@
 // Sits between the app, the pages and the popup. Everything that it knows about a tab is only in memory.
 import { App, Refused } from "./app";
 import type { Login } from "./bindings/Login";
+import type { Near } from "./bindings/Near";
+import type { Places } from "./bindings/Places";
 import { icon, type Mood } from "./guardian";
+import { pointsOf } from "./picture";
 import { type FromPage, type FromPopup, type Offer, type PageAsk, type PageReply, type PageView, type PopupView, type Seen, type ToPage, type ToPopup } from "./wire";
 
 /** Seconds that a typed login is kept. */
@@ -24,6 +27,10 @@ interface Tab {
   url: string;
   seen?: Seen;
   logins: Login[];
+  near?: Near[];
+  places?: Places | null;
+  /** The user wants a new login for this page. */
+  making?: boolean;
   /** The login that was filled last, for pages that ask for the password or a code later. */
   chosen?: string;
   /** A username that was typed on a page without a password. */
@@ -37,9 +44,23 @@ const popups = new Set<chrome.runtime.Port>();
 let digits: string | null = null;
 let message: string | null = null;
 
-const app = new App(changed, (allowed) => {
-  digits = null;
-  message = allowed ? null : "Yaksha said no. You can try again in half a minute.";
+const app = new App({
+  changed,
+  decided(allowed) {
+    digits = null;
+    message = allowed ? null : "Yaksha said no. You can try again in half a minute.";
+  },
+  moved() {
+    for (const [id, tab] of tabs) void refresh(id, tab);
+  },
+  async made(url, login) {
+    for (const [id, tab] of tabs) {
+      if (!tab.making || tab.url !== url) continue;
+      tab.making = false;
+      await refresh(id, tab);
+      send(tab, { type: "made", login });
+    }
+  },
 });
 
 const usable = () => app.running && app.state.allowed;
@@ -83,6 +104,8 @@ function show(id: number, tab: Tab) {
     state: open() ? "open" : usable() ? "locked" : "off",
     look: app.look,
     logins,
+    near: tab.near ?? [],
+    places: tab.places ?? null,
     offer: offer ? { title: offer.title, username: offer.username, site: offer.site, update: offer.update } : null,
   };
   send(tab, { type: "view", view });
@@ -92,16 +115,18 @@ function show(id: number, tab: Tab) {
 async function refresh(id: number, tab: Tab) {
   const { page, url } = tab;
   let logins: Login[] = [];
+  let near: Near[] = [];
+  let places: Places | null = null;
   if (open() && page) {
     try {
       const reply = await app.ask({ type: "logins", url });
-      if (reply.type === "logins") logins = reply.logins;
+      if (reply.type === "logins") ({ logins, near, places } = reply);
     } catch {
       // Locked in the meantime. The app says so itself.
     }
   }
   if (tab.page !== page) return;
-  tab.logins = open() ? logins : [];
+  Object.assign(tab, open() ? { logins, near, places } : { logins: [], near: [], places: null });
   show(id, tab);
   await consider(id, tab);
 }
@@ -114,7 +139,7 @@ function changed() {
   if (is === was) return;
   was = is;
   for (const [id, tab] of tabs) {
-    if (!open()) tab.logins = [];
+    if (!open()) Object.assign(tab, { logins: [], near: [], places: null });
     void refresh(id, tab);
   }
 }
@@ -207,6 +232,32 @@ async function answer(id: number, tab: Tab, ask: PageAsk): Promise<PageReply> {
       await refresh(id, tab);
       return { type: "done" };
     }
+    case "remember":
+      await app.ask({ type: "remember", url, places: ask.places });
+      await refresh(id, tab);
+      return { type: "done" };
+    case "generate":
+      // Only the page that asked last gets the new login.
+      for (const other of tabs.values()) other.making = other === tab;
+      await app.ask({ type: "generate", url, username: ask.username.slice(0, LONGEST / 4) });
+      return { type: "done" };
+    case "use_here":
+      await app.ask({ type: "use_here", url, login: ask.login });
+      return { type: "done" };
+    case "read_key": {
+      const { active, windowId } = await chrome.tabs.get(id);
+      if (!active) break;
+      const picture = await chrome.tabs.captureVisibleTab(windowId, { format: "png" });
+      // The user may have gone to another tab, which is nobody's business here.
+      const [now] = await chrome.tabs.query({ active: true, windowId });
+      if (now?.id !== id || !tab.page) break;
+      await app.ask({ type: "read_key", url, ...await pointsOf(picture, ask.part, ask.across) });
+      return { type: "done" };
+    }
+    case "add_key":
+      await app.ask({ type: "add_key", url, login: ask.login });
+      await refresh(id, tab);
+      return { type: "done" };
     case "forget":
       forget(tab);
       show(id, tab);
@@ -228,7 +279,7 @@ function pageConnected(page: chrome.runtime.Port) {
   const tab = tabs.get(id) ?? { url: "", logins: [] };
   tabs.set(id, tab);
   // The app needs no more than this, and addresses can be long and private.
-  Object.assign(tab, { page, url: new URL(sender.url).origin, seen: undefined, logins: [] });
+  Object.assign(tab, { page, url: new URL(sender.url).origin, seen: undefined, logins: [], near: [], places: null, making: false });
   page.onMessage.addListener(async (message: FromPage) => {
     if (tab.page !== page) return;
     switch (message.type) {
@@ -285,9 +336,15 @@ function popupConnected(popup: chrome.runtime.Port) {
   popup.onMessage.addListener(async (ask: FromPopup) => {
     message = null;
     try {
-      if (ask.type === "scan") {
+      if (ask.type === "generate" && !tabs.get(ask.tab)?.page) {
+        // Without a website there is still the generator itself.
+        await app.ask({ type: "generate", url: null, username: "" });
+        popup.postMessage({ type: "scanned", done: true } satisfies ToPopup);
+        return;
+      }
+      if (ask.type === "scan" || ask.type === "generate") {
         const tab = tabs.get(ask.tab);
-        if (tab?.page) send(tab, { type: "scan" });
+        if (tab?.page) send(tab, { type: ask.type });
         popup.postMessage({ type: "scanned", done: !!tab?.page } satisfies ToPopup);
         return;
       }

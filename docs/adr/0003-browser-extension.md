@@ -1,6 +1,6 @@
 # 0003: Browser extension decisions
 
-Date: 2 January 2027. Status: accepted where V is named. The rest are Claude's calls, which V can change. The [design](../superpowers/specs/2027-01-02-browser-extension-design.md) has the full list. This page grows with each of the four parts.
+Date: 2 January 2027. Status: accepted where V is named. The rest are Claude's calls, which V can change. The [design](../superpowers/specs/2027-01-02-browser-extension-design.md) has the full list. It covers all four parts.
 
 | Decision | Reason | Consequence |
 | --- | --- | --- |
@@ -30,3 +30,13 @@ Date: 2 January 2027. Status: accepted where V is named. The rest are Claude's c
 | A typed login is offered for saving only after the form is gone, or the next page has no login form | A wrong password should not be saved | If a website shows its login form on every page, nothing is offered |
 | The offer to save comes before filling another login | Somebody just made an account, and would lose its password | Closing the offer brings the other one back |
 | Logins that were used since unlocking come first | It is what people expect | The app forgets the order when it locks, and never saves it |
+| Related means the same registered name, by the public suffix list | `a.github.io` and `b.github.io` have different owners | The list is built in and gets old between versions. Endings that are not on it, and numbers, are never related |
+| Only the app's window can add an address to a login | A taken-over browser could otherwise widen every login by itself | One more click, once for each address |
+| An unencrypted page is never related | Anybody on the network could have made it | The address has to be added by hand |
+| A look-alike is a name that looks the same, or is one letter away with five letters or more | Shorter names are often close by chance | A warning can be wrong, so it only informs. A name such as `example-login.com` gets no warning, and also no login |
+| A new login is saved by the app before the page gets it | A password that only the page has is easily lost | If joining fails, the login stays in the vault |
+| A new password is filled without another click in the page | The click was "Save and fill" in the app, which names the website | Only the tab that asked gets it, and only while it shows the same website |
+| Chosen fields are kept in the vault, for one address, the newest 200 | They tell which websites somebody uses | Older versions of Yaksha keep them without using them. A hidden field is never filled, also if it was chosen |
+| QR codes are read from a picture of the visible tab, cut to the code | Scripts can't read pictures from another server | The extension asks for host access, which covers no more than its script already does |
+| The picture is read by the app, not the extension | The key never exists as text in the browser | The website itself has shown it there, of course |
+| A picture is taken only beside words about codes, with a login for this website, and at most three times for each picture | Less is seen that way | In other languages than English it can miss a code. The key can then be pasted into the app |

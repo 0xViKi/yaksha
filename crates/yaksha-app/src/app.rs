@@ -23,6 +23,7 @@ use crate::settings::{
     HistoryState, Preferences, Settings, VaultEntry, WindowSize, hex, write_json,
 };
 use crate::throttle::Throttle;
+use crate::wishes::WishView;
 use crate::{AppError, Code, page_types};
 
 /// Time to write down a new recovery key before the app locks.
@@ -95,6 +96,8 @@ page_types! {
         pub backup: BackupStatus,
         /// A browser waits to be allowed.
         pub pairing: Option<PairingView>,
+        /// Something else that a browser asked for.
+        pub wish: Option<WishView>,
     }
 
     #[derive(Debug, Serialize)]
@@ -208,6 +211,7 @@ impl App {
             preferences: self.settings.preferences.clone(),
             backup: self.backup_status(),
             pairing: self.pairing(),
+            wish: self.wish(),
         }
     }
 

@@ -22,6 +22,8 @@ No password manager can protect an unlocked vault on a computer controlled by an
 - The extension can read and change every website, because a login form can be anywhere. Once it has filled a password, the password belongs to that page and everything that runs in it.
 - A website can try to trick you into pressing Fill without seeing it. Yaksha checks that its bar is in view and uncovered before a click counts. That makes the trick hard, not impossible, and it could only ever get logins saved for that website.
 - A login that you type is kept in the browser's memory for up to two minutes, so that Yaksha can offer to save it. It is never written to disk by Yaksha.
+- While a page shows a QR code for one-time codes, the extension takes a picture of the visible tab, cuts out the code and sends it to the app. Nothing of it is saved unless you press Add.
+- Warnings about look-alike addresses are a help, not a guarantee. What protects you is that Yaksha offers a login only for its own address.
 - Login forms inside another website's frame are not filled.
 - Linux has no way to keep a window out of screenshots.
 - Backups open with the vault's own master password or recovery key at the time of the backup. Changing the password does not change older ones, unless you say that somebody may know it, or you used the recovery key. Then Yaksha locks the history again, and drives that are away when they return.

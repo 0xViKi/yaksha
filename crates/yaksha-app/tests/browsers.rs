@@ -4,9 +4,12 @@ mod common;
 
 use std::time::{Duration, Instant};
 
+use data_encoding::BASE64;
+use qrcode::QrCode;
+
 use common::{Home, PASSWORD, field, login};
-use yaksha_app::{App, Connection, LockReason, Outcome, Preferences};
-use yaksha_browser::{Ask, Event, Login, Refusal, Reply, State};
+use yaksha_app::{App, Connection, LockReason, Outcome, Preferences, WishKind};
+use yaksha_browser::{Ask, Event, Kinship, Login, Places, Refusal, Reply, State};
 
 const NOW: i64 = 1_800_000_000;
 const PAGE: &str = "https://example.test/login";
@@ -41,7 +44,7 @@ fn allowed(app: &mut App) -> (Connection, String) {
 
 fn logins(app: &mut App, from: Connection, url: &str) -> Result<Vec<Login>, Refusal> {
     match app.browser_ask(from, Ask::Logins { url: url.into() }, NOW) {
-        Outcome::Reply(Reply::Logins { logins }) => Ok(logins),
+        Outcome::Reply(Reply::Logins { logins, .. }) => Ok(logins),
         Outcome::Refuse(problem) => Err(problem.code),
         _ => panic!("another answer"),
     }
@@ -426,4 +429,187 @@ fn saving_what_was_typed() {
     assert_eq!(save(&mut app, PAGE, "robin", &"x".repeat(5000), None), Err(Refusal::Invalid));
     app.lock(LockReason::User);
     assert_eq!(save(&mut app, PAGE, "robin", "x", None), Err(Refusal::Locked));
+}
+
+fn nearly(app: &mut App, browser: Connection, url: &str) -> Vec<(String, Kinship)> {
+    match app.browser_ask(browser, Ask::Logins { url: url.into() }, NOW) {
+        Outcome::Reply(Reply::Logins { near, .. }) => {
+            near.into_iter().map(|near| (near.site, near.kinship)).collect()
+        }
+        _ => panic!("another answer"),
+    }
+}
+
+#[test]
+fn a_related_address_is_added_only_in_the_window() {
+    let home = Home::new();
+    let (mut app, _) = home.with_vault();
+    let mut item = login("Shop");
+    item.urls = vec!["https://example.com".into()];
+    let id = app.save(&item).unwrap().id;
+    let (browser, _) = allowed(&mut app);
+    let (here, fake) = ("https://accounts.example.com", "https://examp1e.com");
+    assert_eq!(nearly(&mut app, browser, "https://example.com"), []);
+    assert_eq!(nearly(&mut app, browser, here), [("example.com".into(), Kinship::Related)]);
+    assert_eq!(nearly(&mut app, browser, fake), [("example.com".into(), Kinship::Lookalike)]);
+
+    let ask = |app: &mut App, url: &str| {
+        let ask = Ask::UseHere { url: url.into(), login: id.clone() };
+        app.browser_ask(browser, ask, NOW)
+    };
+    assert!(matches!(ask(&mut app, fake), Outcome::Refuse(_)), "only for related ones");
+    assert!(matches!(ask(&mut app, here), Outcome::Show(_)));
+    assert!(password(&mut app, browser, here, &id, NOW).is_err(), "nobody said yes yet");
+    let wish = app.status().wish.unwrap();
+    assert_eq!((wish.kind, wish.title.as_str()), (WishKind::UseHere, "Shop"));
+    assert_eq!(
+        (wish.site.as_deref(), wish.saved.as_str()),
+        (Some("accounts.example.com"), "example.com")
+    );
+    assert!(app.use_here(wish.number + 1).is_err());
+    assert!(app.make_login(wish.number, String::new(), "x".to_owned().into()).is_err());
+    app.use_here(wish.number).unwrap();
+    assert!(app.status().wish.is_none() && app.use_here(wish.number).is_err());
+    let news = app.browser_news(NOW);
+    assert!(news.iter().any(|(_, event)| matches!(event, Event::Changed {})));
+    password(&mut app, browser, here, &id, NOW).unwrap();
+    assert_eq!(app.item(&id, None).unwrap().urls.len(), 2);
+
+    ask(&mut app, "https://shop.example.com");
+    app.lock(LockReason::User);
+    app.unlock(PASSWORD).unwrap();
+    assert!(app.status().wish.is_none(), "forgotten with the lock");
+}
+
+#[test]
+fn a_new_login_from_the_generator() {
+    let home = Home::new();
+    let (mut app, _) = home.with_vault();
+    let (browser, _) = allowed(&mut app);
+    let url = Some("https://www.trains.example:8443".to_owned());
+    let ask = Ask::Generate { url, username: " mara\u{202e}".into() };
+    assert!(matches!(app.browser_ask(browser, ask, NOW), Outcome::Show(_)));
+    let wish = app.status().wish.unwrap();
+    assert_eq!(
+        (wish.site.as_deref(), wish.username.as_str()),
+        (Some("trains.example:8443"), "mara")
+    );
+    assert!(app.make_login(wish.number, "mara".into(), String::new().into()).is_err());
+    assert!(app.status().wish.is_some(), "still there for another try");
+    app.make_login(wish.number, "mara".into(), "made".to_owned().into()).unwrap();
+    let news = app.browser_news(NOW);
+    let made = news.into_iter().find_map(|(_, event)| match event {
+        Event::Made { url, login } => Some((url, login)),
+        _ => None,
+    });
+    let (url, id) = made.unwrap();
+    assert_eq!(url, "https://www.trains.example:8443", "as the browser wrote it");
+    assert_eq!(password(&mut app, browser, &url, &id, NOW).unwrap(), "made");
+
+    let ask = Ask::Generate { url: Some("file:///a".into()), username: String::new() };
+    assert!(matches!(app.browser_ask(browser, ask, NOW), Outcome::Refuse(_)));
+    let ask = Ask::Generate { url: None, username: String::new() };
+    assert!(matches!(app.browser_ask(browser, ask, NOW), Outcome::Show(_)));
+    app.browser_gone(browser);
+    assert!(app.status().wish.is_none(), "the browser is gone");
+}
+
+/// A picture of a QR code as the extension sends it.
+fn picture(text: &str) -> (usize, String) {
+    let code = QrCode::new(text).unwrap();
+    let (cells, dot, edge) = (code.width(), 4, 16);
+    let width = cells * dot + 2 * edge;
+    let mut points = vec![255u8; width * width];
+    for (i, color) in code.to_colors().into_iter().enumerate() {
+        for place in 0..dot * dot {
+            let x = edge + i % cells * dot + place % dot;
+            let y = edge + i / cells * dot + place / dot;
+            points[y * width + x] = color.select(20, 240);
+        }
+    }
+    (width, BASE64.encode(&points))
+}
+
+#[test]
+fn a_key_from_a_qr_code() {
+    let home = Home::new();
+    let (mut app, _) = home.with_vault();
+    let id = app.save(&login("Shop")).unwrap().id;
+    let (browser, _) = allowed(&mut app);
+    let read = |app: &mut App, (width, points): (usize, String)| {
+        app.browser_ask(
+            browser,
+            Ask::ReadKey { url: PAGE.into(), width, points: points.into() },
+            NOW,
+        )
+    };
+    let add = |app: &mut App, url: &str, now| {
+        let ask = Ask::AddKey { url: url.into(), login: id.clone() };
+        matches!(app.browser_ask(browser, ask, now), Outcome::Reply(Reply::Done {}))
+    };
+    assert!(!add(&mut app, PAGE, NOW), "nothing was read");
+    let link = "otpauth://totp/Shop:robin?secret=JBSWY3DPEHPK3PXP&issuer=Shop";
+    for wrong in [
+        picture("https://example.test"),
+        picture("otpauth://hotp/Shop?secret=JBSWY3DPEHPK3PXP&counter=1"),
+        picture("otpauth-migration://offline?data=abc"),
+        (0, String::new()),
+        (7, BASE64.encode(&[0; 49])),
+        (100, BASE64.encode(&[0; 10_001])),
+        (100, BASE64.encode(&[128; 10_000])),
+        (100, "not base64".into()),
+        (usize::MAX, BASE64.encode(&[0; 100])),
+    ] {
+        assert!(matches!(read(&mut app, wrong), Outcome::Refuse(_)));
+    }
+    assert!(matches!(read(&mut app, picture(link)), Outcome::Reply(Reply::Key {})));
+    assert!(!add(&mut app, PAGE, NOW + 200), "too late");
+    read(&mut app, picture(link));
+    assert!(add(&mut app, PAGE, NOW));
+    assert!(!add(&mut app, PAGE, NOW), "only once");
+    assert!(logins(&mut app, browser, PAGE).unwrap()[0].has_code);
+    read(&mut app, picture(link));
+    app.lock(LockReason::User);
+    app.unlock(PASSWORD).unwrap();
+    assert!(!add(&mut app, PAGE, NOW), "forgotten with the lock");
+}
+
+#[test]
+fn chosen_fields_are_kept_in_the_vault() {
+    let home = Home::new();
+    let (mut app, _) = home.with_vault();
+    let (browser, _) = allowed(&mut app);
+    let chosen =
+        |name: &str| Some(Places { username: Some(name.into()), password: None, code: None });
+    let keep = |app: &mut App, url: &str, places, now| {
+        let ask = Ask::Remember { url: url.into(), places };
+        matches!(app.browser_ask(browser, ask, now), Outcome::Reply(Reply::Done {}))
+    };
+    let kept = |app: &mut App, url: &str| match app.browser_ask(
+        browser,
+        Ask::Logins { url: url.into() },
+        NOW,
+    ) {
+        Outcome::Reply(Reply::Logins { places, .. }) => places.map(|places| *places),
+        _ => panic!("another answer"),
+    };
+    assert!(keep(&mut app, PAGE, chosen("a"), NOW));
+    assert!(!keep(&mut app, PAGE, chosen(&"a".repeat(501)), NOW));
+    assert!(!keep(
+        &mut app,
+        PAGE,
+        Some(Places { username: None, password: None, code: None }),
+        NOW
+    ));
+    app.lock(LockReason::User);
+    app.unlock(PASSWORD).unwrap();
+    assert_eq!(kept(&mut app, PAGE), chosen("a"));
+    assert_eq!(kept(&mut app, "https://other.test"), None);
+    for i in 0..200 {
+        assert!(keep(&mut app, &format!("https://s{i}.test"), chosen("b"), NOW + 100 * i));
+    }
+    assert_eq!(kept(&mut app, PAGE), None, "the oldest makes room");
+    assert_eq!(kept(&mut app, "https://s0.test"), chosen("b"));
+    assert!(keep(&mut app, "https://s0.test", None, NOW + 100_000));
+    assert_eq!(kept(&mut app, "https://s0.test"), None);
 }

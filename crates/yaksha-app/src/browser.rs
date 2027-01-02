@@ -11,7 +11,8 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use yaksha_browser::{
-    Ask, Browser, Event, Found, Login, Look, Problem, Refusal, Reply, Site, State,
+    Ask, Browser, Event, Found, Kinship, Login, Look, Near, Problem, Refusal, Reply, Site, State,
+    lookalike, related,
 };
 use yaksha_crypto::random_bytes;
 use yaksha_vault::{ItemId, Secret, Summary, Vault};
@@ -21,7 +22,8 @@ use crate::app::{App, CopyText, Screen};
 use crate::items::parse_id;
 use crate::one_time::key_of;
 use crate::settings::hex;
-use crate::view::{Draft, DraftField};
+use crate::view::DraftField;
+use crate::wishes::{ReadKey, Wish, new_login, places_of};
 use crate::{AppError, page_types};
 
 /// Seconds to compare the digits.
@@ -32,9 +34,11 @@ const QUIET: i64 = 30;
 const SITES_A_MINUTE: usize = 20;
 /// Logins shown for one address, and entries in the list of what was filled.
 const MOST_LOGINS: usize = 50;
+/// Logins of nearly the same address.
+const MOST_NEAR: usize = 10;
 const MOST_FILLED: usize = 100;
 /// Bytes of a username or password that somebody typed on a page.
-const LONGEST_TYPED: usize = 4096;
+pub(crate) const LONGEST_TYPED: usize = 4096;
 /// The time of the automatic lock moves with every key press. Smaller changes are not told.
 const WORTH_TELLING: i64 = 2;
 
@@ -126,14 +130,19 @@ pub(crate) struct Browsers {
     filled: VecDeque<FilledView>,
     /// When each login was last given to a browser, to offer it first.
     used: BTreeMap<ItemId, i64>,
+    /// What a browser asked for that only the user can do, in the window.
+    pub(crate) wish: Option<Wish>,
+    pub(crate) wishes: u32,
 }
 
 #[derive(Default)]
-struct Session {
+pub(crate) struct Session {
     /// The ID of an allowed browser, once the key was right.
     allowed: Option<String>,
     greeted: bool,
     told: Option<State>,
+    /// A key for one-time codes that was read from a page's QR code.
+    pub(crate) key: Option<ReadKey>,
     /// Messages that wait to be sent.
     news: Vec<Event>,
 }
@@ -157,6 +166,7 @@ impl App {
         if self.browsers.pairing.as_ref().is_some_and(|p| p.connection == connection) {
             self.browsers.pairing = None;
         }
+        self.browsers.wish.take_if(|wish| wish.connection == connection);
     }
 
     /// Answers one question. `now` is in Unix seconds.
@@ -313,7 +323,7 @@ impl App {
             return Err(problem(Refusal::Locked, "The vault is locked."));
         }
         Ok(match ask {
-            Ask::Logins { url } => Outcome::Reply(Reply::Logins { logins: self.logins(&url)? }),
+            Ask::Logins { url } => Outcome::Reply(self.logins(&url)?),
             Ask::Login { url, login } => {
                 let (username, secret) = self.hand_out(from, &url, &login, false, now)?;
                 let password = password(&secret).unwrap_or_default();
@@ -347,6 +357,26 @@ impl App {
                 self.save_typed(&page, username, password, id)?;
                 Outcome::Reply(Reply::Done {})
             }
+            Ask::Remember { url, places } => {
+                self.remember_places(from, &url, places, now)?;
+                Outcome::Reply(Reply::Done {})
+            }
+            Ask::Generate { url, username } => {
+                self.wish_login(from, url, &username)?;
+                Outcome::Show(Reply::Done {})
+            }
+            Ask::UseHere { url, login } => {
+                self.wish_use_here(from, url, &login, now)?;
+                Outcome::Show(Reply::Done {})
+            }
+            Ask::ReadKey { url, width, points } => {
+                self.read_key(from, &url, width, &points, now)?;
+                Outcome::Reply(Reply::Key {})
+            }
+            Ask::AddKey { url, login } => {
+                self.add_key(from, &url, &login, now)?;
+                Outcome::Reply(Reply::Done {})
+            }
             Ask::Hello { .. } | Ask::Connect { .. } | Ask::Open {} | Ask::Lock {} => {
                 unreachable!("answered above")
             }
@@ -354,10 +384,12 @@ impl App {
     }
 
     /// Finding them is not using the vault, or a page that stays open would keep it open.
-    fn logins(&mut self, url: &str) -> Result<Vec<Login>, Problem> {
+    fn logins(&mut self, url: &str) -> Result<Reply, Problem> {
         let used = self.browsers.used.clone();
         let vault = &self.open_quietly().map_err(failed)?.vault;
-        let Some(page) = Site::page(url) else { return Ok(Vec::new()) };
+        let Some(page) = Site::page(url) else {
+            return Ok(Reply::Logins { logins: Vec::new(), places: None, near: Vec::new() });
+        };
         let favourites = &vault.organiser().favourites;
         let mut found = logins_of(vault, &page);
         found.sort_by_key(|(id, summary)| {
@@ -366,7 +398,13 @@ impl App {
         });
         let found = found.into_iter().take(MOST_LOGINS);
         let logins = found.map(|(id, summary)| Ok(view(id, summary, &vault.reveal(id, None)?)));
-        logins.collect::<Result<_, AppError>>().map_err(failed)
+        let logins = logins.collect::<Result<Vec<_>, AppError>>().map_err(failed)?;
+        let near = if logins.is_empty() { nearly(vault, &page).map_err(failed)? } else { vec![] };
+        Ok(Reply::Logins {
+            logins,
+            places: places_of(vault.organiser(), &page).map(Box::new),
+            near,
+        })
     }
 
     /// The username and secrets of one login, if it belongs to this address. This is use of the vault.
@@ -490,25 +528,18 @@ impl App {
             if matches!(self.compare(page, &username, &typed, None)?, Reply::Known {}) {
                 return Ok(());
             }
-            Draft {
-                id: None,
-                revision: 0,
-                item_type: "login".into(),
-                title: page.name(),
-                username,
-                urls: vec![page.address()],
-                fields: vec![field(typed)],
-                notes: Zeroizing::default(),
-                favourite: false,
-                folder: None,
-                tags: Vec::new(),
-            }
+            new_login(page, username, typed)
         };
         self.save(&draft).map(|_| ()).map_err(kept)
     }
 
     /// A browser that asks for too many addresses has to be allowed again.
-    fn count_site(&mut self, from: Connection, page: &Site, now: i64) -> Result<(), Problem> {
+    pub(crate) fn count_site(
+        &mut self,
+        from: Connection,
+        page: &Site,
+        now: i64,
+    ) -> Result<(), Problem> {
         let Some(id) = self.browsers.connections.get(&from).and_then(|s| s.allowed.clone()) else {
             return Err(problem(Refusal::NotAllowed, "Allow this browser in Yaksha first."));
         };
@@ -597,9 +628,17 @@ impl Browsers {
     pub(crate) fn locked(&mut self) {
         self.filled.clear();
         self.used.clear();
+        self.wish = None;
+        for session in self.connections.values_mut() {
+            session.key = None;
+        }
     }
 
-    fn tell(&mut self, connection: Connection, event: Event) {
+    pub(crate) fn session(&mut self, connection: Connection) -> Option<&mut Session> {
+        self.connections.get_mut(&connection)
+    }
+
+    pub(crate) fn tell(&mut self, connection: Connection, event: Event) {
         if let Some(session) = self.connections.get_mut(&connection) {
             session.news.push(event);
         }
@@ -612,9 +651,41 @@ fn belongs(summary: &Summary, page: &Site) -> bool {
         && summary.urls.iter().any(|url| Site::saved(url).as_ref() == Some(page))
 }
 
-fn logins_of<'a>(vault: &'a Vault, page: &Site) -> Vec<(ItemId, &'a Summary)> {
+pub(crate) fn logins_of<'a>(vault: &'a Vault, page: &Site) -> Vec<(ItemId, &'a Summary)> {
     let live = vault.list().into_iter().filter(|(_, _, summary)| belongs(summary, page));
     live.map(|(id, _, summary)| (id, summary)).collect()
+}
+
+/// Logins of addresses that are nearly this one. Related ones come first.
+fn nearly(vault: &Vault, page: &Site) -> Result<Vec<Near>, AppError> {
+    let mut found = Vec::new();
+    for (id, _, summary) in vault.list() {
+        let sites = summary.urls.iter().filter_map(|url| Site::saved(url));
+        let kind = |site: &Site| {
+            if related(site, page) {
+                Some(Kinship::Related)
+            } else {
+                lookalike(site, page).then_some(Kinship::Lookalike)
+            }
+        };
+        let Some((site, kinship)) =
+            sites.filter_map(|site| kind(&site).map(|kinship| (site, kinship))).next()
+        else {
+            continue;
+        };
+        if summary.item_type == "login" {
+            found.push((kinship, id, summary, site));
+        }
+    }
+    found.sort_by_key(|(kinship, id, summary, _)| {
+        (*kinship == Kinship::Lookalike, Reverse(summary.modified), *id)
+    });
+    let found = found.into_iter().take(MOST_NEAR);
+    let near = found.map(|(kinship, id, summary, site)| {
+        let login = view(id, summary, &vault.reveal(id, None)?);
+        Ok(Near { login, site: site.name(), kinship })
+    });
+    near.collect()
 }
 
 fn view(id: ItemId, summary: &Summary, secret: &Secret) -> Login {
@@ -650,12 +721,12 @@ fn id_of(value: &impl Serialize) -> String {
     name.as_ref().and_then(|name| name.as_str()).unwrap_or_default().into()
 }
 
-fn short(text: &str, most: usize) -> String {
+pub(crate) fn short(text: &str, most: usize) -> String {
     text.chars().take(most).collect()
 }
 
 /// Characters that turn text around or hide in it.
-fn is_invisible(c: char) -> bool {
+pub(crate) fn is_invisible(c: char) -> bool {
     matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
 }
 
@@ -671,11 +742,11 @@ fn hash(key: &str) -> String {
     hex(&Sha256::digest(key.as_bytes()))
 }
 
-fn problem(code: Refusal, message: &str) -> Problem {
+pub(crate) fn problem(code: Refusal, message: &str) -> Problem {
     Problem { code, message: message.into() }
 }
 
-fn gone() -> Problem {
+pub(crate) fn gone() -> Problem {
     problem(Refusal::NotFound, "This login is no longer there for this address.")
 }
 
@@ -684,6 +755,6 @@ fn no_code() -> Problem {
 }
 
 /// The cause is for the app's own screens.
-fn failed(_: AppError) -> Problem {
+pub(crate) fn failed(_: AppError) -> Problem {
     problem(Refusal::Failed, "Yaksha couldn't read this login. Look in the app.")
 }
