@@ -19,6 +19,7 @@
   --control: #1a2233;
   --control-hot: color-mix(in srgb, var(--fill) 22%, #182030);
   --field: #0b0f18;
+  --visor: color-mix(in srgb, var(--fill) 15%, #161c2a);
   --selected: color-mix(in srgb, var(--fill) 20%, #121722);
   --text: #eef1f8;
   --muted: #b4bdd0;
@@ -51,6 +52,7 @@
   --control: #f0f2ec;
   --control-hot: color-mix(in srgb, var(--fill) 22%, #ffffff);
   --field: #ffffff;
+  --visor: color-mix(in srgb, var(--fill) 15%, #ffffff);
   --selected: color-mix(in srgb, var(--fill) 24%, #ffffff);
   --text: #0b0d12;
   --muted: #434a5a;
@@ -78,7 +80,4 @@
   --font-head: "Chakra Petch", Inter, sans-serif;
   --font-secret: "JetBrains Mono", monospace;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  /* The same in every theme and accent, so that the unlocked state always looks the same. */
-  --unlocked: linear-gradient(90deg, #ffb3ec, #cda6ff 50%, #8fe9ff);
-  --on-unlocked: #07080d;
 }

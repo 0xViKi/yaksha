@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { ArrowLeft, Dices, HardDrive, House, Layers, Lock, Plus, Settings as SettingsIcon, Star, Trash2, X } from "lucide-react";
+import { ArrowLeft, Dices, HardDrive, House, Layers, Lock, Plus, Power, Settings as SettingsIcon, Star, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Browse } from "../bindings/Browse";
@@ -110,6 +110,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
     show({ kind: "settings" });
   };
   const lock = () => leave(() => void call("lock"));
+  const quit = () => leave(() => void call("quit"));
   const use = (id: string) => setUsed((used) => [id, ...used.filter((other) => other !== id)].slice(0, 20));
 
   const latest = useRef<Actions>({ open: () => {}, copy: () => {} });
@@ -155,6 +156,7 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
     { name: "Show Trash", icon: Trash2, run: () => go("trash") },
     { name: "Open backups", icon: HardDrive, run: () => go("backups") },
     { name: "Open settings", icon: SettingsIcon, keys: "Ctrl+,", run: () => settings("look") },
+    { name: "Quit Yaksha", icon: Power, keys: "Ctrl+Q", run: quit },
   ];
 
   /** The item that the copy keys mean: the one under the keyboard, or else the open one. */
@@ -197,9 +199,10 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
       },
       n: () => show({ kind: "edit", id: null }),
       g: () => setOverlay("generator"),
+      q: quit,
       ",": () => settings("look"),
       // While writing, or with text selected, copying means that text.
-      ...(!writing && { b: () => copyPart("username"), u: openWebsite }),
+      ...(!writing && { b: () => copyPart("username"), t: () => copyPart("code"), u: openWebsite }),
       ...(!writing && !String(getSelection()) && meant() && { c: () => copyPart("password") }),
     };
     const act = acts[key];
@@ -222,7 +225,8 @@ export function Vault({ status, refresh }: { status: Status; refresh: () => Prom
       <div className={`vault ${arriving ? "arriving" : ""}`}>
         {arriving && <i className="ring" aria-hidden />}
         <Rail current={here} home={layout === "hub"} placesOpen={places} go={go} alarm={!!status.backup.problem} />
-        <Bar item={openItem} ask={() => setOverlay("commands")} create={create} lock={lock} unsaved={unsaved} />
+        <Bar item={openItem} ask={() => setOverlay("commands")} create={create} lock={lock}
+          lockAfter={status.preferences.lock_after} unsaved={unsaved} />
         <div className="body">
           {places && <Places browse={browse} view={place.kind === "home" ? null : place} choose={choose} changed={changed} close={() => setPlaces(false)} />}
           {shown.kind === "settings" ? (

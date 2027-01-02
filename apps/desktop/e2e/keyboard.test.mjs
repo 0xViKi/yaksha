@@ -49,7 +49,7 @@ test("everything works with the keyboard alone", async (t) => {
     await app.keys(Key.ENTER);
     await app.see("“My vault” is ready");
     await app.keys(Key.ENTER);
-    await app.see("Vault unlocked");
+    await app.see("Unlocked");
   });
 
   await step("adding, finding and copying items", async () => {

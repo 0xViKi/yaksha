@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{App, AppHandle, Manager, Wry, include_image};
+use tauri::{App, AppHandle, Wry, include_image};
 use yaksha_app::LockReason;
 
 #[cfg(target_os = "macos")]
@@ -47,10 +47,7 @@ impl Tray {
             return;
         }
         let Some((icon, lock)) = &self.shown else { return };
-        let _ = icon.set_icon_with_as_template(
-            Some(ICONS[usize::from(unlocked)].clone()),
-            cfg!(target_os = "macos"),
-        );
+        let _ = icon.set_icon_templated(Some(ICONS[usize::from(unlocked)].clone()));
         let _ = icon.set_tooltip(Some(tooltip(unlocked)));
         let _ = lock.set_enabled(unlocked);
     }
@@ -66,8 +63,7 @@ fn build(tauri: &App) -> tauri::Result<(TrayIcon, MenuItem<Wry>)> {
     let quit = MenuItem::with_id(tauri, QUIT, "Quit", true, None::<&str>)?;
     let line = PredefinedMenuItem::separator(tauri)?;
     let icon = TrayIconBuilder::with_id("yaksha")
-        .icon(ICONS[0].clone())
-        .icon_as_template(cfg!(target_os = "macos"))
+        .icon_templated(ICONS[0].clone())
         .tooltip(tooltip(false))
         .menu(&Menu::with_items(tauri, &[&open, &lock, &line, &quit])?)
         // On Windows a click opens the window. Linux sends no clicks, only the menu.

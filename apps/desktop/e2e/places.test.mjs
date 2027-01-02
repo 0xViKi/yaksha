@@ -76,7 +76,7 @@ test("the vault, its backups and the recovery file go where the user says", asyn
     await app.see("The old file is removed.");
     assert.equal(await exists(join(folder("Documents"), "My vault.yaksha")), false);
     await app.see(join(folder("new"), "My vault.yaksha"));
-    await app.press("Lock");
+    await app.press("Lock now");
     await app.see("Vault locked");
     await app.unlock();
     await app.settled();

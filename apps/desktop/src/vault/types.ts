@@ -19,7 +19,11 @@ export const MAIN_FIELD: Partial<Record<string, { name: string; label: string }>
   api_key: { name: "key", label: "Key" },
 };
 
+/** The field that holds the key of an item's one-time codes. Rust knows it by the same name. */
+export const CODE_FIELD = "one-time code";
+
 export function fieldLabel(name: string): string {
+  if (name === CODE_FIELD) return "One-time code";
   const main = Object.values(MAIN_FIELD).find((field) => field?.name === name);
   return main?.label ?? name;
 }

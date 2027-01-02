@@ -18,7 +18,7 @@ test("10,000 items stay quick", async (t) => {
       } });
     }
   `, ITEMS);
-  await app.press("Lock");
+  await app.press("Lock now");
   await app.unlock();
   await app.settled();
   const counting = Date.now();

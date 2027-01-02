@@ -79,6 +79,8 @@ the real app on Linux, in `apps/desktop/e2e`.
 | [ ] | Unlock and lock on your own desktop. Pass: while locked only the glass box shows, with your desktop around it, the window grows and shrinks around its middle without a white or coloured flash, and it can be moved by its top bar. Try it on each platform. | Size and position: `look.test.mjs` and `window.rs`. See-through: no | | | |
 | [ ] | Set up a vault with its file on one drive and its backups on another, and save the recovery key on a third. Pass: each file is where you chose, and nothing was written before you typed the key back. Try it on each platform. | On Linux: `places.test.mjs` | | | |
 | [ ] | Move the vault to a USB drive in Settings, and unplug the drive halfway through a second try. Pass: Yaksha always has a vault that opens. | Without a drive: `places.rs` | | | |
+| [ ] | Add the same key for one-time codes to Yaksha and to another authenticator. Pass: both show the same code, and a website accepts it. | The code: `codes.test.mjs` and the examples of RFC 6238. A website: no | | | |
+| [ ] | Close the window with the vault open. Pass: the tray icon shows an open vault, its menu opens, locks and quits, and the vault still locks after its time, on sleep and with the screen. Try it on each platform and Linux desktop you use. | The menu on Linux: `tray.test.mjs`. The icon itself: no | | | |
 | [ ] | Print the recovery key. Pass: only the key sheet is printed, and it is readable. | No | | | |
 
 ## Runs by Claude
@@ -99,5 +101,7 @@ These do not replace V's own checks.
   0.35 seconds to type a search and see its result.
 - 1 January 2027, Linux x86-64, desktop app with 10,000 items and the new look: 0.12 seconds to list all of
   them, and about 2 seconds to judge every password, in pieces.
+- 2 January 2027, Linux x86-64: the tray menu used over the message bus, as a panel does, and the app
+  started with a broken tray library. No desktop with a real tray was tried.
 - 1 January 2027, Linux x86-64, Openbox with the picom compositor: unlocking and locking recorded at 30
   pictures a second. The desktop shows around the box, and there was no flash while the window changed.

@@ -22,15 +22,15 @@
 
 ## Tasks
 
-- [ ] **1. Codes**, new `crates/yaksha-app/src/one_time.rs`
+- [x] **1. Codes**, new `crates/yaksha-app/src/one_time.rs`
   - `CODE_FIELD = "one-time code"`, `CodeKey::parse(text) -> Result<CodeKey, AppError>`, `CodeKey::code_at(unix) -> CodeView { code, ends, period }`, `link_for(text, title, username) -> Result<Zeroizing<String>, AppError>`
   - Tests: every example of RFC 6238, all three hashes; 6 to 8 digits; 15 to 120 seconds; spaces, dashes, small letters and padding in typed keys; HOTP, Steam, wrong letters and cut-off keys refused with their own messages
-- [ ] **2. Codes in items**, `items.rs`, `health.rs`, `view.rs`
+- [x] **2. Codes in items**, `items.rs`, `health.rs`, `view.rs`
   - `App::one_time_code(id, revision) -> CodeView`, `What::Code`, `FieldView::one_time`, `Row::has_code`
   - Tests: saving turns a typed key into a link; a second key is refused; a key is never the main secret; reading a code leaves the lock timer alone
-- [ ] **3. Codes on the screen**, `Detail.tsx` (`CodeRow`), `Editor.tsx`, `actions.tsx`, Ctrl+T
-- [ ] **4. Closing**, `app.rs`: `App::closing() -> Closing::{Explain, Hide, Quit}`, `Preferences::{keep_running, lock_on_close}`
+- [x] **3. Codes on the screen**, `Detail.tsx` (`CodeRow`), `Editor.tsx`, `actions.tsx`, Ctrl+T
+- [x] **4. Closing**, `app.rs`: `App::closing() -> Closing::{Explain, Hide, Quit}`, `Preferences::{keep_running, lock_on_close}`
   - Tests: explained once; ends during setup and when `keep_running` is off; old settings files get the new defaults
-- [ ] **5. Tray**, new `src-tauri/src/tray.rs`, `main.rs`, `commands.rs` (`quit`), `App.tsx` (the explanation), `Settings.tsx`, Ctrl+Q
-- [ ] **6. Lock control**, new `LockControl.tsx`, `Bar.tsx`, `styles.css`, `theme.css`
-- [ ] **7. Window tests, documents, pictures, pull request**
+- [x] **5. Tray**, new `src-tauri/src/tray.rs`, `main.rs`, `commands.rs` (`quit`), `App.tsx` (the explanation), `Settings.tsx`, Ctrl+Q
+- [x] **6. Lock control**, new `LockControl.tsx`, `Bar.tsx`, `styles.css`, `theme.css`
+- [x] **7. Window tests, documents, pictures, pull request**

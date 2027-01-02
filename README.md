@@ -20,6 +20,7 @@ In the old stories, a yaksha guards hidden treasure and questions anyone who app
 | [Vault build plan](docs/superpowers/plans/2027-01-01-local-vault.md) | The 11 tasks for the first piece |
 | [Desktop app design](docs/superpowers/specs/2027-01-01-desktop-app-design.md) | Locking, recovery, backups and limits of the app |
 | [Desktop app, round two](docs/superpowers/specs/2027-01-01-desktop-round-two-design.md) | The new look, the vault layouts, the generator, setup and backup history |
+| [Browser extension design](docs/superpowers/specs/2027-01-02-browser-extension-design.md) | Filling logins and codes on websites, one-time codes and the tray. Being built |
 | [Decisions](docs/adr/) | Choices made so far and why |
 | [Product specification](docs/PRODUCT_SPEC.md) | The original long-term vision |
 | [Verification](docs/VERIFICATION.md) | What must be checked before anyone stores a real password |

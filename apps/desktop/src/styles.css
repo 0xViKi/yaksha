@@ -16,7 +16,7 @@
   [data-theme="light"] body:has(.vault) { background-image: linear-gradient(color-mix(in srgb, var(--bg) 88%, transparent), color-mix(in srgb, var(--bg) 82%, transparent)), url("./assets/city-light.webp"); }
   .solid body:has(.vault) { background: var(--bg); }
   h1, h2, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; }
-  h1, h2, .button, .copy-button, .rail button, legend, .status-unlocked strong { font-family: var(--font-head); font-weight: 600; }
+  h1, h2, .button, .copy-button, .rail button, legend, .visor strong { font-family: var(--font-head); font-weight: 600; }
   h1 { font-size: 1.5rem; line-height: 1.25; overflow-wrap: anywhere; }
   h2 { font-size: 1.125rem; line-height: 1.35; }
   ul, ol { list-style: none; }
@@ -136,6 +136,8 @@
   .copy-buttons { display: flex; gap: 0.5rem; }
   .copy-button { width: 2.875rem; }
   .copy-buttons.named { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .copy-buttons.named:has(> :nth-child(4)) { gap: 0.25rem; font-size: 0.75rem; }
+  .copy-buttons.named:has(> :nth-child(4)) .copy-button { padding-inline: 0; font-size: inherit; }
   .named .copy-button { flex-direction: column; gap: 0.1875rem; width: auto; min-height: 3.375rem; font-family: var(--font-ui); font-size: 0.8125rem; font-weight: 500; }
   /* Burns down until the clipboard is cleared. */
   .fuse { position: absolute; inset: auto 2px 0; height: 3px; background: var(--logo); transform-origin: 0; animation: burn 10s linear forwards; }
@@ -273,6 +275,7 @@
 
   .spin { animation: spin 1s linear infinite; }
   @keyframes spin { to { rotate: 1turn; } }
+  @keyframes blink { 0%, 94%, 100% { scale: 1 1; } 97% { scale: 1 0.05; } }
   @keyframes burn { to { transform: scaleX(0); } }
   @keyframes pop { from { opacity: 0; transform: scale(0.96); } }
   @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
@@ -342,10 +345,28 @@
   .alarm { position: absolute; top: 0.5rem; right: 1.125rem; width: 0.625rem; height: 0.625rem; border-radius: 50%; background: var(--warn); }
 
   .bar-inside { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; }
-  .status-unlocked { display: flex; align-items: center; gap: 0.75rem; min-height: 2.875rem; padding: 0.25rem 1.125rem 0.25rem 0.875rem; line-height: 1.25; color: var(--on-unlocked); background: var(--unlocked); border-radius: 9px; }
-  .status-unlocked > div { display: grid; min-width: 11rem; pointer-events: none; }
-  .clock { font-size: 0.8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .ask { flex: 1 1 8rem; min-width: 2.875rem; display: flex; align-items: center; gap: 0.75rem; min-height: 2.875rem; padding: 0 0.875rem; color: var(--muted); background: var(--field); border: 1px solid var(--outline); border-radius: 9px; transition: border-color 0.2s, box-shadow 0.25s; }
+  /* The guardian's eyes, the state and the time left. Its edge burns down with the time. */
+  .lock-control { position: relative; flex: none; }
+  .visor { --left: 100%; position: relative; isolation: isolate; display: flex; align-items: center; gap: 0.875rem; min-height: 3.125rem; padding: 0 1.125rem 0 0; color: var(--text); text-align: left; transition: filter 0.25s; }
+  .visor::before, .visor::after { content: ""; position: absolute; inset: 0; z-index: -1; clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); }
+  .visor::before { background: linear-gradient(90deg, var(--accent) var(--left), var(--line) 0); }
+  .visor::after { inset: 1.5px; background: linear-gradient(90deg, var(--visor), var(--panel)); }
+  .visor:hover { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--glow) 60%, transparent)); }
+  .visor .cell { align-self: stretch; display: grid; place-items: center; margin: 1.5px 0 1.5px 1.5px; padding: 0 1.5rem 0 1rem; background: #07080d; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 12px 100%, 0 calc(100% - 12px)); }
+  .visor svg { overflow: visible; }
+  .visor .cell svg { width: 3.375rem; height: 1.25rem; }
+  .visor .eye { fill: var(--other); filter: drop-shadow(0 0 5px var(--other)); transform-box: fill-box; transform-origin: center; transition: transform 0.22s var(--ease); animation: blink 7s infinite; }
+  .visor .lids { fill: none; stroke: var(--fill); stroke-width: 10; stroke-linecap: round; opacity: 0; transition: opacity 0.14s 0.08s; }
+  [data-drain] .visor .eye { transform: scaleY(0.45); }
+  .visor:is(:hover, :focus-visible) .eye { transform: scaleY(0); }
+  .visor:is(:hover, :focus-visible) .lids { opacity: 1; }
+  .visor strong { min-width: 6.5rem; padding-bottom: 1.125rem; font-size: 1rem; line-height: 1.15; }
+  .wide .visor strong { min-width: 9.5rem; }
+  .visor:not(:hover, :focus-visible) .act, .visor:is(:hover, :focus-visible) .state { display: none; }
+  .lock-control .clock { position: absolute; left: calc(6.75rem + 1.5px); bottom: 0.4375rem; pointer-events: none; display: flex; align-items: center; gap: 0.375rem; font-family: var(--font-secret); font-size: 0.8125rem; font-weight: 500; white-space: nowrap; color: var(--muted); }
+  .lock-control .clock svg { color: var(--accent); }
+  .lock-control .clock b { color: var(--warn); }
+  .ask { flex: 1 1 8rem; max-width: 30rem; margin-right: auto; min-width: 2.875rem; display: flex; align-items: center; gap: 0.75rem; min-height: 2.875rem; padding: 0 0.875rem; color: var(--muted); background: var(--field); border: 1px solid var(--outline); border-radius: 9px; transition: border-color 0.2s, box-shadow 0.25s; }
   .ask:hover { color: var(--text); border-color: var(--edge-hot); box-shadow: 0 0 16px color-mix(in srgb, var(--glow) 32%, transparent); }
   .ask > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .window-buttons { display: flex; margin: 0 -0.25rem 0 -0.25rem; }
@@ -466,6 +487,12 @@
   .field-row > div > span, .facts > div > span { color: var(--muted); font-size: 0.9375rem; }
   .value { overflow-wrap: anywhere; font-weight: 500; white-space: pre-wrap; }
   .shown-secret { color: var(--accent); }
+  .code { display: inline-flex; align-items: center; gap: 0.75rem; }
+  .code .digits { font-family: var(--font-secret); font-size: 1.625rem; line-height: 1.2; letter-spacing: 0.04em; color: var(--accent); user-select: text; }
+  .code small { min-width: 2.5rem; font-size: 0.9375rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .ring-left { width: 1.5rem; height: 1.5rem; rotate: -90deg; fill: none; stroke-width: 3; }
+  .ring-left circle { stroke: var(--line); } .ring-left circle + circle { stroke: var(--accent); }
+  .code.ending small { color: var(--warn); } .code.ending circle + circle { stroke: var(--warn); }
   .dots { letter-spacing: 0.15em; white-space: nowrap; }
   .notes { display: grid; gap: 0.375rem; }
   .notes p { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -586,9 +613,8 @@
   }
   @container (width < 52rem) {
     .bar-inside { flex-wrap: wrap; }
-    .status-unlocked { flex: 1; }
     .window-buttons { order: -1; margin-left: auto; }
-    .status-unlocked { order: -2; }
+    .lock-control { order: -2; }
     .work, .work:is(.home, .tiles, .focus).in-item, .work.focus { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
     .work.in-item > :is(.items, .hub), .work.focus:not(.in-item) > .detail { display: none; }
     .work.table.in-item { grid-template-rows: minmax(0, 1fr); }

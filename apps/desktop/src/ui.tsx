@@ -287,7 +287,8 @@ export function Dialog(
         event.preventDefault();
         onClose();
       }}>
-      <header>
+      {/* Not the header of the page. */}
+      <header role="presentation">
         <h2 id={id}>{title}</h2>
         <IconButton icon={X} label="Close" onClick={onClose} />
       </header>

@@ -76,7 +76,13 @@ function Locking({ status: { preferences }, update }: Props) {
       {preferences.lock_after === null && <Message>Anyone who uses this computer while you are away can read your vault.</Message>}
       <Check label="Lock when the window is minimised" checked={preferences.lock_on_minimise}
         onChange={(lock_on_minimise) => update({ lock_on_minimise })} />
-      <p className="quiet">The vault always locks when the computer sleeps, its screen locks or Yaksha closes. Press Ctrl+L to lock it at once.</p>
+      <Check label="Keep running when the window closes" checked={preferences.keep_running}
+        hint="Yaksha stays in the tray, near the clock. Some Linux desktops show no tray. Start Yaksha again there to get the window back."
+        onChange={(keep_running) => update({ keep_running })} />
+      {preferences.keep_running && (
+        <Check label="Lock when the window closes" checked={preferences.lock_on_close} onChange={(lock_on_close) => update({ lock_on_close })} />
+      )}
+      <p className="quiet">The vault always locks when the computer sleeps, its screen locks or you quit Yaksha. Press Ctrl+L to lock it at once.</p>
     </>
   );
 }
@@ -147,8 +153,8 @@ function Look({ status: { preferences }, update }: Props) {
 
 const KEYS: [string, string][] = [
   ["Ctrl+K", "Find an item or do anything"], ["Ctrl+F", "Filter the list"], ["↑ ↓", "Move through the list"], ["Ctrl+C", "Copy the password, if no text is selected"],
-  ["Ctrl+B", "Copy the username"], ["Ctrl+U", "Open the website"], ["Ctrl+Shift+U", "Copy the website"], ["Ctrl+N", "New item"],
-  ["Ctrl+G", "Password generator"], ["Ctrl+,", "Settings"], ["Esc", "Close the item"], ["Ctrl+L", "Lock at once"],
+  ["Ctrl+B", "Copy the username"], ["Ctrl+T", "Copy the one-time code"], ["Ctrl+U", "Open the website"], ["Ctrl+Shift+U", "Copy the website"], ["Ctrl+N", "New item"],
+  ["Ctrl+G", "Password generator"], ["Ctrl+,", "Settings"], ["Esc", "Close the item"], ["Ctrl+L", "Lock at once"], ["Ctrl+Q", "Quit Yaksha"],
 ];
 
 function Keys() {

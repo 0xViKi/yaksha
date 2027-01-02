@@ -22,7 +22,7 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
     await app.press("Locking");
     await app.choose("Lock when nobody uses the vault for", "30 s");
     await app.wait(async () => {
-      const alert = await app.driver.findElements(By.css(".clock [role=alert]"));
+      const alert = await app.driver.findElements(By.css(".lock-control [role=alert]"));
       return alert[0] && (await alert[0].getAttribute("textContent")).includes("The vault locks soon.");
     }, 10_000, "no warning");
     await app.wait(async () => Number(await app.driver.executeScript("return document.documentElement.dataset.drain")) >= 2, 15_000, "the light does not drain");
@@ -60,7 +60,7 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
     await app.see("Vault locked");
     // The wrong guesses still make it wait, and the box can go at any moment once the password was taken.
     await app.wait(async () => {
-      if ((await app.driver.getPageSource()).includes("Vault unlocked")) return true;
+      if ((await app.driver.getPageSource()).includes("Unlocked")) return true;
       try {
         const field = await app.driver.findElement(By.css("input[type=password]"));
         if (!(await field.getAttribute("value"))) await field.sendKeys(PASSWORD);
@@ -82,6 +82,6 @@ test("the vault locks by itself, and with the computer's screen", async (t) => {
     await app.quit();
     await app.open();
     await app.unlock(PASSWORD);
-    await app.see("Vault unlocked");
+    await app.see("Unlocked");
   });
 });

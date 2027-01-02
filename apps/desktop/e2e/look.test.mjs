@@ -35,7 +35,7 @@ test("the window and the vault layouts", async (t) => {
   await step("the window is a small box while locked, and as large as before when open", async () => {
     assert.deepEqual(await app.size(), [1280, 820]);
     await app.resize(1100, 740);
-    await app.press("Lock");
+    await app.press("Lock now");
     await app.see("Vault locked");
     await app.wait(async () => (await app.size())[0] < 500, 5000, "it did not shrink");
     const [width, height] = await app.size();
@@ -48,7 +48,7 @@ test("the window and the vault layouts", async (t) => {
   });
 
   await step("the guardian closes its eyes while a hidden password is typed", async () => {
-    await app.press("Lock");
+    await app.press("Lock now");
     await app.see("Vault locked");
     const hiding = async () => (await app.driver.findElements(By.css(".hiding"))).length;
     await app.fill("Master password", PASSWORD);
@@ -161,7 +161,7 @@ test("every look is readable", async (t) => {
     await app.press("Settings");
     await (await app.input("Use a normal window")).click();
     await app.wait(async () => !(await app.driver.findElements(By.css(".window-buttons"))).length, 5000, "they are still there");
-    await app.press("Lock");
+    await app.press("Lock now");
     await app.see("Vault locked");
     await app.find(By.css("html.opaque"));
     await app.accessible("60-normal-window");

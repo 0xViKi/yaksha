@@ -6,7 +6,7 @@ Each piece gets its own design, build plan and tests before the next one starts.
 | --- | --- | --- |
 | 1 | **Local vault** (built, waiting for [verification](VERIFICATION.md)) | The verification checklist passes on Windows, macOS and Linux |
 | 2 | **Desktop app** (built, waiting for [verification](VERIFICATION.md#desktop-app)) | Someone in the family can create, use, lock and recover a vault without help |
-| 3 | Browser extension | Filling works only on matching sites, always through the desktop app |
+| 3 | **Browser extension** (being built, part 1 of 4) | Filling works only on matching sites, always through the desktop app |
 | 4 | Self-hosted sync | Offline edits on two devices merge without losing anything |
 | 5 | Family sharing | A shared vault can be joined and left safely |
 
