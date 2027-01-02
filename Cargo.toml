@@ -18,6 +18,7 @@ futures-util = { version = "0.3", default-features = false }
 getrandom = "0.4"
 hkdf = "0.13"
 hmac = { version = "0.13", features = ["zeroize"] }
+interprocess = "2.4"
 objc2-core-foundation = { version = "0.3.2", default-features = false }
 objc2-core-graphics = { version = "0.3.2", default-features = false }
 proptest = "1"
@@ -32,7 +33,11 @@ thiserror = "2"
 time = { version = "0.3.55", features = ["formatting", "macros", "parsing"] }
 ts-rs = "12"
 unicode-normalization = "0.1"
+url = "2.5"
+widestring = "1"
+windows-registry = "0.101"
 windows-sys = "0.101"
+yaksha-browser = { path = "crates/yaksha-browser" }
 yaksha-crypto = { path = "crates/yaksha-crypto" }
 yaksha-history = { path = "crates/yaksha-history" }
 yaksha-vault = { path = "crates/yaksha-vault" }
