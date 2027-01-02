@@ -28,6 +28,7 @@ test("a history in two places", async (t) => {
     await app.see("Snapshot taken.");
     await app.gone("Snapshot taken.");
   };
+  const upToDate = () => app.find(By.xpath(`//li[.//*[text()='${drive}']]//p[contains(., 'Up to date.')]`));
   let bakery;
 
   await step("a snapshot says what changed", async () => {
@@ -58,7 +59,7 @@ test("a history in two places", async (t) => {
   await step("a drive gets everything, and catches up when it returns", async () => {
     await app.press("Add a place");
     await app.answer("folder for backups", drive);
-    await app.find(By.xpath(`//li[.//*[text()='${drive}']]//p[contains(., 'Up to date.')]`));
+    await upToDate();
     assert.equal((await readdir(drive)).length, 2, "the history and a full copy");
     await copyFile(await historyOn(drive), join(app.home, "old"));
     await rename(drive, away);
@@ -66,7 +67,7 @@ test("a history in two places", async (t) => {
     await take();
     await app.accessible("92-away");
     await rename(away, drive);
-    await app.gone("Not connected.");
+    await upToDate();
     await app.press("Check all");
     await app.see("here are complete, unchanged and in order.");
     await app.see("is complete.");
