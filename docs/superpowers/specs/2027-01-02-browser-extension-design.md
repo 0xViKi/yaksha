@@ -1,6 +1,6 @@
 # Yaksha browser extension design
 
-Date: 2 January 2027. Status: **waiting for V's approval.** V chose the look and behaviour in seven rounds of mockups. Decisions marked **V** are V's. The rest are Claude's calls, which V can change.
+Date: 2 January 2027. Status: **approved by V on 2 January 2027.** V chose the look and behaviour in seven rounds of mockups. Decisions marked **V** are V's. The rest are Claude's calls, which V can change.
 
 ## What it is for
 
