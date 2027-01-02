@@ -81,6 +81,7 @@ the real app on Linux, in `apps/desktop/e2e`.
 | [ ] | Move the vault to a USB drive in Settings, and unplug the drive halfway through a second try. Pass: Yaksha always has a vault that opens. | Without a drive: `places.rs` | | | |
 | [ ] | Add the same key for one-time codes to Yaksha and to another authenticator. Pass: both show the same code, and a website accepts it. | The code: `codes.test.mjs` and the examples of RFC 6238. A website: no | | | |
 | [ ] | Close the window with the vault open. Pass: the tray icon shows an open vault, its menu opens, locks and quits, and the vault still locks after its time, on sleep and with the screen. Try it on each platform and Linux desktop you use. | The menu on Linux: `tray.test.mjs`. The icon itself: no | | | |
+| [ ] | In Settings, under Browsers, turn on a browser, run `node e2e/pretend-browser.mjs` in `apps/desktop`, and type `connect`. Pass: both show the same number. After you allow it, `logins` finds only logins saved for exactly that address, and nothing once the vault is locked or the browser is removed. Try it on each platform. | On Linux: `browsers.test.mjs` | | | |
 | [ ] | Print the recovery key. Pass: only the key sheet is printed, and it is readable. | No | | | |
 
 ## Runs by Claude

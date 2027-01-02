@@ -71,6 +71,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      # Tauri needs it even to check the code.
+      - run: npm run bridge
       - run: cargo fmt --check
         working-directory: apps/desktop/src-tauri
       - run: cargo clippy --locked --all-targets -- -D warnings
@@ -132,7 +134,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [open_vault, open_history, unpad, recovery_key]
+        target: [open_vault, open_history, unpad, recovery_key, browser_message, address]
     env:
       RUSTUP_TOOLCHAIN: nightly-2026-12-31
     steps:

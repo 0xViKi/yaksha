@@ -5,6 +5,7 @@ import type { AppError } from "./bindings/AppError";
 import type { BackupSource } from "./bindings/BackupSource";
 import type { BackupView } from "./bindings/BackupView";
 import type { Browse } from "./bindings/Browse";
+import type { BrowsersView } from "./bindings/BrowsersView";
 import type { Changes } from "./bindings/Changes";
 import type { CheckView } from "./bindings/CheckView";
 import type { CodeView } from "./bindings/CodeView";
@@ -98,6 +99,11 @@ type Commands = {
   test_backup: [Secret, Report];
   restore_backup: [Secret, Report];
   show_vault: [None, null];
+  browsers: [None, BrowsersView];
+  set_browser: [{ id: string; on: boolean }, null];
+  allow_browser: [{ code: string }, null];
+  refuse_browser: [None, null];
+  remove_browser: [{ id: string }, null];
 };
 
 /** Runs a command. It rejects with an `AppError`. */

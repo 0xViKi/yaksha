@@ -1,12 +1,15 @@
 //! What the app remembers between runs. It holds no secrets.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use yaksha_browser::Browser;
 
+use crate::browser::Allowed;
 use crate::{AppError, page_types};
 
 page_types! {
@@ -274,6 +277,10 @@ pub(crate) struct Settings {
     #[serde(skip_serializing)]
     backup_folder: Option<PathBuf>,
     pub(crate) window: WindowSize,
+    /// Those that are told where the bridge is.
+    pub(crate) browsers: BTreeSet<Browser>,
+    /// Extensions that the user allowed.
+    pub(crate) allowed_browsers: Vec<Allowed>,
 }
 
 impl Settings {

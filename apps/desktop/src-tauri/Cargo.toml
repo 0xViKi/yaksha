@@ -24,6 +24,7 @@ tauri-plugin-dialog = "2.9"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2.5"
 yaksha-app = { path = "../../../crates/yaksha-app" }
+yaksha-browser = { path = "../../../crates/yaksha-browser" }
 yaksha-crypto = { path = "../../../crates/yaksha-crypto" }
 yaksha-screen = { path = "../../../crates/yaksha-screen" }
 zeroize = "1.9"

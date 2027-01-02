@@ -12,6 +12,7 @@ use yaksha_vault::{HistoryLimit, NewVault, Recovery, Replacement, Vault, VaultEr
 use zeroize::Zeroizing;
 
 use crate::backup::{BackupStatus, Trouble, remove_leftovers};
+use crate::browser::{Browsers, PairingView};
 use crate::health::HealthCache;
 use crate::history::Waiting;
 use crate::keys::{self, KeyCheck, KeyPurpose, PendingKey};
@@ -91,6 +92,8 @@ page_types! {
         pub history_limit: Option<u32>,
         pub preferences: Preferences,
         pub backup: BackupStatus,
+        /// A browser waits to be allowed.
+        pub pairing: Option<PairingView>,
     }
 
     #[derive(Debug, Serialize)]
@@ -134,6 +137,7 @@ pub struct App {
     pub(crate) held_sheet: Option<PathBuf>,
     /// The file that the vault was moved away from, until the user decides about it.
     pub(crate) moved_from: Option<PathBuf>,
+    pub(crate) browsers: Browsers,
     state: State,
     throttle: Throttle,
     last_input: Instant,
@@ -166,6 +170,7 @@ impl App {
             setup: Picked::default(),
             held_sheet: None,
             moved_from: None,
+            browsers: Browsers::default(),
             state: State::Locked,
             throttle: Throttle::default(),
             last_input: Instant::now(),
@@ -174,17 +179,20 @@ impl App {
         })
     }
 
-    pub fn status(&self) -> Status {
-        let screen = match &self.state {
+    pub(crate) fn screen(&self) -> Screen {
+        match &self.state {
             State::Creating { .. } | State::Recovering(_) => Screen::ConfirmKey,
             State::Open(open) if open.replacement.is_some() => Screen::ConfirmKey,
             State::Open(_) => Screen::Open,
             State::Locked if self.settings.vaults.is_empty() => Screen::Welcome,
             State::Locked => Screen::Locked,
-        };
+        }
+    }
+
+    pub fn status(&self) -> Status {
         let open = self.open().ok();
         Status {
-            screen,
+            screen: self.screen(),
             vaults: self.settings.vaults.iter().map(VaultView::from).collect(),
             current: self.settings.current as u32,
             notice: self.notice,
@@ -198,6 +206,7 @@ impl App {
             }),
             preferences: self.settings.preferences.clone(),
             backup: self.backup_status(),
+            pairing: self.pairing(),
         }
     }
 
@@ -378,6 +387,7 @@ impl App {
         let was_locked = matches!(self.state, State::Locked);
         self.state = State::Locked;
         (self.held_sheet, self.moved_from) = (None, None);
+        self.browsers.locked();
         if !was_locked {
             self.notice = Some(match cancelled {
                 Some(KeyPurpose::Create) => Notice::SetupCancelled,

@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "bridge": "node bridge.mjs",
     "test": "vitest run src",
     "e2e": "node --test --test-concurrency=2 e2e/*.test.mjs",
     "tauri": "tauri"

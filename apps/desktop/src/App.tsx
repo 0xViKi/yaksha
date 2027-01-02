@@ -11,6 +11,7 @@ import { Create } from "./locked/Create";
 import { Locked } from "./locked/Locked";
 import { Scene } from "./locked/Scene";
 import { Button, Dialog, Message } from "./ui";
+import { Pairing } from "./vault/Browsers";
 import { Vault } from "./vault/Vault";
 
 /** Milliseconds between two reports that the user is active. */
@@ -35,6 +36,7 @@ export function App() {
   return (
     <Frame preferences={status?.preferences}>
       {screen()}
+      <Pairing />
       {status && <KeepsRunning lockAfter={status.preferences.lock_after} open={status.screen === "open"} />}
     </Frame>
   );

@@ -11,15 +11,15 @@ use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use yaksha_app::{
-    AppError, BackupSource, BackupView, Browse, Changes, CheckView, Code, CodeView, Draft,
-    Generated, GeneratorOptions, Health, ItemView, KeyCheck, LockReason, PastItem, PendingKey,
-    Preferences, Query, Report, Saved, SetupPlaces, SheetRisk, SnapshotView, Status, Strength,
-    VersionView, What,
+    AppError, BackupSource, BackupView, Browse, BrowsersView, Changes, CheckView, Code, CodeView,
+    Draft, Generated, GeneratorOptions, Health, ItemView, KeyCheck, LockReason, PastItem,
+    PendingKey, Preferences, Query, Report, Saved, SetupPlaces, SheetRisk, SnapshotView, Status,
+    Strength, VersionView, What,
 };
 use zeroize::Zeroizing;
 
-use crate::Yaksha;
 use crate::window::Shape;
+use crate::{Yaksha, browsers, unix_time};
 
 type Result<T> = std::result::Result<T, AppError>;
 type Text = Zeroizing<String>;
@@ -186,6 +186,50 @@ pub fn strength(password: Text) -> Strength {
     yaksha_app::strength(&password)
 }
 
+// Browsers
+
+#[tauri::command(async)]
+pub fn browsers(handle: AppHandle) -> Result<BrowsersView> {
+    browsers::view(&handle)
+}
+
+/// Lets a browser start the bridge, or no longer.
+#[tauri::command(async)]
+pub fn set_browser(
+    handle: AppHandle,
+    yaksha: State<'_, Yaksha>,
+    id: String,
+    on: bool,
+) -> Result<()> {
+    yaksha.app().set_browser(&id, on)?;
+    let done = browsers::refresh(&handle);
+    if on && done.is_err() {
+        // Otherwise the page would show a connection that does not work.
+        yaksha.app().set_browser(&id, false)?;
+    }
+    done
+}
+
+#[tauri::command(async)]
+pub fn allow_browser(handle: AppHandle, yaksha: State<'_, Yaksha>, code: String) -> Result<()> {
+    let done = yaksha.app().allow_browser(&code, unix_time());
+    browsers::tell(&handle);
+    done
+}
+
+#[tauri::command(async)]
+pub fn refuse_browser(handle: AppHandle, yaksha: State<'_, Yaksha>) {
+    yaksha.app().refuse_browser(unix_time());
+    browsers::tell(&handle);
+}
+
+#[tauri::command(async)]
+pub fn remove_browser(handle: AppHandle, yaksha: State<'_, Yaksha>, id: String) -> Result<()> {
+    let done = yaksha.app().remove_browser(&id);
+    browsers::tell(&handle);
+    done
+}
+
 // Copying. Each returns the seconds until the clipboard is cleared.
 
 #[tauri::command(async)]
@@ -252,7 +296,7 @@ pub fn add_place(handle: AppHandle, yaksha: State<'_, Yaksha>) -> Result<bool> {
 
 #[tauri::command(async)]
 pub fn take_snapshot(yaksha: State<'_, Yaksha>, note: Text) -> Result<()> {
-    yaksha.app().take_snapshot(&note, crate::unix_time())
+    yaksha.app().take_snapshot(&note, unix_time())
 }
 
 /// Checks the app's own history and then the places, which may take a while.

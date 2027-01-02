@@ -1,0 +1,19 @@
+[package]
+name = "yaksha-bridge"
+description = "The small program that a browser starts to reach Yaksha. Unaudited."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+yaksha-browser.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

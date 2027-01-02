@@ -43,6 +43,7 @@ The desktop app also needs [Node.js](https://nodejs.org) 22 or newer and the [sy
 npm ci
 npm run tauri dev       # run it
 npm run tauri build     # make an installer
+npm run bridge          # only the small program for browsers, before `cargo` is used in src-tauri
 npm run e2e             # drive a debug build as a user would, on Linux
 ```
 
@@ -54,6 +55,8 @@ Every pull request also keeps unsigned test installers for Linux, Windows and ma
 | `crates/yaksha-vault` | The vault file: items, history, Trash, password changes, copies and rescue |
 | `crates/yaksha-history` | The backup history: linked snapshots of encrypted records |
 | `crates/yaksha-app` | The rules of the desktop app, without a window |
+| `crates/yaksha-browser` | Messages between browser and app, and which website an address belongs to |
+| `crates/yaksha-bridge` | The small program that a browser starts to reach the app |
 | `crates/yaksha-screen` | Notices that the computer sleeps or its screen locks |
 | `apps/desktop` | The desktop app: a Tauri window and React screens |
 | `crates/yaksha-samples` | Writes the sample vaults |
