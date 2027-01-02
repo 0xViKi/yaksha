@@ -121,9 +121,9 @@ class User {
     return this.xdotool("key", name);
   }
 
-  /** How often a text is in the memory of the app and of the web engine's processes. */
+  /** Where a text is in the memory of the app and of the web engine's processes: the process, and what is around it. */
   async copies(text) {
-    let found = 0;
+    const found = [];
     for (const pid of (await readdir("/proc")).filter((name) => /^\d+$/.test(name))) {
       const ours = await readFile(`/proc/${pid}/environ`, "utf8").catch(() => "");
       const command = await readFile(`/proc/${pid}/comm`, "utf8").catch(() => "");
@@ -132,7 +132,7 @@ class User {
       if (!memory) continue;
       const pages = await open(`/proc/${pid}/pagemap`);
       for (const [, from, to] of (await readFile(`/proc/${pid}/maps`, "utf8")).matchAll(/^(\w+)-(\w+) rw/gm)) {
-        for await (const part of used(pages, parseInt(from, 16), parseInt(to, 16))) found += await count(memory, ...part, text);
+        for await (const part of used(pages, parseInt(from, 16), parseInt(to, 16))) found.push(...(await around(memory, ...part, text)).map((near) => `${command.trim()}: ${near}`));
       }
       await pages.close();
       await memory.close();
@@ -164,13 +164,15 @@ async function* used(pages, from, to) {
   if (start !== null) yield [start, to];
 }
 
-/** How often a text is in a part of a process's memory, in one or two bytes for each letter. */
-async function count(memory, from, to, text) {
+/** What is around a text in a part of a process's memory, in one or two bytes for each letter. */
+async function around(memory, from, to, text) {
   const block = Buffer.alloc(to - from);
   const { bytesRead } = await memory.read(block, 0, block.length, from).catch(() => ({ bytesRead: 0 }));
-  let found = 0;
+  const found = [];
   for (const wanted of [Buffer.from(text), Buffer.from(text, "utf16le")]) {
-    for (let i = block.indexOf(wanted); i >= 0 && i < bytesRead; i = block.indexOf(wanted, i + 1)) found++;
+    for (let i = block.indexOf(wanted); i >= 0 && i < bytesRead; i = block.indexOf(wanted, i + 1)) {
+      found.push(block.toString("latin1", Math.max(0, i - 80), i + wanted.length + 80).replace(/[^ -~]+/g, "·"));
+    }
   }
   return found;
 }
